@@ -1,12 +1,15 @@
 import React, { useId, useState } from 'react';
 import { DownOutlined, InfoCircleOutlined } from '@ant-design/icons';
-import type { CiJourney } from '../../types';
+import type { CiJourney, CiPri, CiProblem } from '../../types';
+import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
 import { isCiScore } from '../../helpers';
 import type { CiReportContext } from '../../reportContext';
 import CiScoreDetails from '../CiScoreDetails';
 import { CiScoreRuleTrigger } from '../CiScoreRules';
 import { LEGACY_SCORING_VERSION } from '../../scoreVersion';
 import CiMetricPopover from '../CiMetricPopover';
+import { useCiPainListNavigation } from '../PainTracking';
+import { uniqueProblems } from '../PainTracking/model';
 import { ValText } from '../shared';
 import {
   getCiOverviewMetrics,
@@ -18,8 +21,10 @@ type CiReportOverviewProps = {
   context?: CiReportContext;
   day: string;
   metricBoard?: CiOverviewMetricBoard;
+  problems: CiProblem[];
 };
 
+const PRIORITIES: CiPri[] = ['P0', 'P1', 'P2'];
 const CARD_CLASS =
   'flex min-w-0 items-stretch justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/90 px-4 py-3 shadow-[0_12px_32px_rgba(15,23,42,0.05)]';
 
@@ -46,14 +51,20 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
   context,
   day,
   metricBoard,
+  problems,
 }) => {
   const board = journey.boards[day];
   const scores = board?.scores;
   const scoring = context?.scoring;
   const publishedTotal = scoring ? scoring.total : scores?.total;
   const total = isCiScore(publishedTotal) ? publishedTotal : null;
-  const grade = scoring ? scoring.grade : scores?.grade;
   const metrics = getCiOverviewMetrics(metricBoard, context);
+  const pains = uniqueProblems(problems);
+  const priorities = PRIORITIES.map((priority) => ({
+    priority,
+    count: pains.filter((problem) => problem.pri === priority).length,
+  })).filter(({ count }) => count > 0);
+  const showAllProblems = useCiPainListNavigation();
   const [scoreDetailsOpen, setScoreDetailsOpen] = useState(false);
   const detailsId = useId();
 
@@ -87,7 +98,7 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
             </span>
             <OverviewValue value={total} suffix="/ 100" />
           </button>
-          <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+          <div className="shrink-0 self-start">
             <CiScoreRuleTrigger
               version={
                 scoring?.version ||
@@ -99,11 +110,6 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
               scope="report"
               legacyRules={context?.rules}
             />
-            {total != null && grade ? (
-              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
-                {grade} 级
-              </span>
-            ) : null}
           </div>
         </div>
 
@@ -131,6 +137,40 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
             </div>
           </CiMetricPopover>
         ))}
+        <CiMetricPopover label="痛点总数">
+          <button
+            type="button"
+            aria-label={`本报告痛点总数：${pains.length}`}
+            aria-controls="ci-report-problems"
+            onClick={() => {
+              setScoreDetailsOpen(false);
+              showAllProblems?.();
+            }}
+            className={`${CARD_CLASS} text-left hover:border-sky-300 focus-visible:outline-blue-600`}
+          >
+            <span className="flex min-w-0 flex-col justify-center">
+              <span className="flex items-center gap-1.5 text-sm font-medium text-slate-500">
+                痛点总数
+                <InfoCircleOutlined
+                  aria-hidden
+                  className="shrink-0 text-xs text-slate-400"
+                />
+              </span>
+              <OverviewValue value={pains.length} suffix="项" />
+            </span>
+            {priorities.length ? (
+              <span className="flex shrink-0 flex-col items-end justify-center gap-1">
+                {priorities.map(({ priority, count }) => (
+                  <SeverityBadge
+                    key={priority}
+                    severity={priority}
+                    count={count}
+                  />
+                ))}
+              </span>
+            ) : null}
+          </button>
+        </CiMetricPopover>
       </div>
 
       {scoreDetailsOpen ? (

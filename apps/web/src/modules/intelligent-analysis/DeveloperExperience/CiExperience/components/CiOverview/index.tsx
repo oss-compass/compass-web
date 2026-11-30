@@ -143,7 +143,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
               </div>
             ))}
           </div>
-          {m.scoringVersions.length > 1 ? (
+          {/* {m.scoringVersions.length > 1 ? (
             <div className="flex justify-end gap-2 text-sm text-slate-600">
               <label
                 htmlFor="ci-overview-scoring-version"
@@ -167,7 +167,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                 ))}
               </select>
             </div>
-          ) : null}
+          ) : null} */}
           <CiScoreInsights
             repos={m.repos}
             overallScore={m.overallScore}

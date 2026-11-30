@@ -87,6 +87,7 @@ const CiReport: React.FC<CiReportProps> = ({
                 context={context}
                 day={day}
                 metricBoard={data.boards[day]}
+                problems={problems}
               />
 
               <div className="mt-2 border-slate-100 pt-5">

@@ -7,8 +7,13 @@ import {
   within,
 } from '@testing-library/react';
 import CiReportOverview from './CiReportOverview';
-import type { CiJourney } from '../../types';
+import type { CiJourney, CiProblem } from '../../types';
 import type { CiReportContext, CiStageScoring } from '../../reportContext';
+
+const mockShowAllProblems = jest.fn();
+jest.mock('../PainTracking', () => ({
+  useCiPainListNavigation: () => mockShowAllProblems,
+}));
 
 const day = '2026-11-03';
 const journey: CiJourney = {
@@ -93,14 +98,21 @@ const context: CiReportContext = {
   },
 };
 
-it('uses the published score and grade for the report overview', () => {
-  render(<CiReportOverview journey={journey} context={context} day={day} />);
+it('uses the published score and keeps the grade out of the score card', () => {
+  render(
+    <CiReportOverview
+      journey={journey}
+      context={context}
+      day={day}
+      problems={[]}
+    />
+  );
   const overview = screen.getByRole('region', { name: '报告概览' });
   const scoreButton = within(overview).getByRole('button', {
     name: '综合体验评分，87分，查看评分说明',
   });
   expect(scoreButton).toHaveTextContent(/87\s*\/ 100/);
-  expect(within(overview).getByText('B 级')).toBeVisible();
+  expect(within(overview).queryByText('B 级')).not.toBeInTheDocument();
   expect(overview).not.toHaveTextContent(/稳定性|效率|交互体验|成本/);
 
   fireEvent.click(scoreButton);
@@ -116,65 +128,54 @@ it('uses the published score and grade for the report overview', () => {
   ).not.toBeInTheDocument();
 });
 
-it('shows the three report metrics and their full definitions on hover or focus', async () => {
+it('shows the two report rates and their definitions on hover', async () => {
   render(
     <CiReportOverview
       journey={journey}
       day={day}
+      problems={[]}
       metricBoard={{
         dims: [],
         metrics: {
-          stability: [],
-          efficiency: [
+          stability: [
             {
-              label: '流水线挂死',
-              cur: { v: '0' },
-              base: { v: '—' },
+              label: 'Action 平台失败率',
+              cur: { v: '4.3%' },
+              base: { v: '2.6%' },
               seg: '跨段',
             },
           ],
-          interaction: [
+          efficiency: [
             {
-              label: 'PR 转绿时长 中位 / 90 分位(滚动 7 日)',
-              cur: { v: '22.6 min / 6.0 h' },
+              label: '整体流水线按时完成率(≤30 min)',
+              cur: { v: '94.1%(95/101)' },
               base: { v: '—' },
               seg: '全程',
             },
           ],
-          cost: [
-            {
-              label: '无效机时占比',
-              cur: { v: '2.8 机时(3.3%)' },
-              base: { v: '—' },
-              seg: '跨段',
-            },
-          ],
+          interaction: [],
+          cost: [],
         },
       }}
     />
   );
   const cards = [
     {
-      name: '流水线挂死数',
-      value: '0 起',
-      description: /运行大于 1 小时后被取消的流水线次数/,
-      calculation: /状态为已取消、且持续时间 > 1 小时/,
+      name: '平台失败率',
+      value: '4.3%',
+      description: /流水线失败中因平台侧故障导致失败的比例/,
+      calculation: /平台侧故障导致的失败次数 ÷ 已经判定失败原因的失败次数/,
     },
     {
-      name: 'PR 转绿时长',
-      value: '6.0 h',
-      description: /PR 从第一次运行 CI 到第一次通过的时间 90 分位/,
-      calculation: /截至当天的 7 天内.*取 P90/,
-    },
-    {
-      name: '无效机时占比',
-      value: '3.3%',
-      description: /被取消或因平台故障失败的流水线所占执行时间的比例/,
-      calculation: /平台侧故障失败的机时.*当天全部机时/,
+      name: '整体按时完成率',
+      value: '94.1%',
+      description: /整条流水线在 30 分钟内完成的比例/,
+      calculation: /耗时 ≤ 30 分钟的流水线次数 ÷ 当天跑完的流水线次数/,
     },
   ];
-  expect(screen.queryByText('已评分阶段')).not.toBeInTheDocument();
-  expect(screen.queryByText('痛点总数')).not.toBeInTheDocument();
+  expect(screen.queryByText('流水线挂死数')).not.toBeInTheDocument();
+  expect(screen.queryByText('PR 转绿时长')).not.toBeInTheDocument();
+  expect(screen.queryByText('无效机时占比')).not.toBeInTheDocument();
   for (const { name, value, description, calculation } of cards) {
     const card = screen.getByRole('group', { name });
     expect(within(card).getByText(value)).toBeVisible();
@@ -185,25 +186,26 @@ it('shows the three report metrics and their full definitions on hover or focus'
   }
 });
 
-it('uses published metric aliases and leaves missing observations empty', () => {
+it('keeps a zero report rate and does not use a stage failure rate for the platform rate', () => {
   render(
     <CiReportOverview
       journey={journey}
       day={day}
+      problems={[]}
       context={{
         ...context,
         metrics: [
           {
-            dimension: '体验',
-            label: 'PR 首次转绿时间（近 7 日 P90）',
-            value: { v: '35 min' },
+            dimension: '稳定性',
+            label: '段失败率（全车道）',
+            value: { v: '3.2%' },
             score: null,
             weight: null,
           },
           {
-            dimension: '成本',
-            label: '无效机时',
-            value: { v: '2.8 机时' },
+            dimension: '效率',
+            label: '整体按时完成率',
+            value: { v: '0.0%' },
             score: null,
             weight: null,
           },
@@ -212,20 +214,56 @@ it('uses published metric aliases and leaves missing observations empty', () => 
     />
   );
   expect(
-    within(screen.getByRole('group', { name: 'PR 转绿时长' })).getByText(
-      '35 min'
+    within(screen.getByRole('group', { name: '平台失败率' })).getByText('—')
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole('group', { name: '整体按时完成率' })).getByText(
+      '0.0%'
     )
-  ).toBeVisible();
-  expect(
-    within(screen.getByRole('group', { name: '流水线挂死数' })).getByText('—')
-  ).toBeVisible();
-  expect(
-    within(screen.getByRole('group', { name: '无效机时占比' })).getByText('—')
   ).toBeVisible();
 });
 
+it('deduplicates report pains, shows priorities and opens the full list', async () => {
+  const problem: CiProblem = {
+    kb: '后端问题',
+    title: '真实执行失败',
+    pri: 'P0',
+    dim: '稳定性',
+    dimkey: 'stability',
+    cls: '待确认',
+    mech: '失败',
+    owner: '待确认',
+    stages: {},
+    impact: { runs: 2, prs: 1 },
+    runs: [],
+    root: { status: 'pending' },
+  };
+  render(
+    <CiReportOverview
+      journey={journey}
+      day={day}
+      problems={[
+        problem,
+        problem,
+        { ...problem, seg: null, kb: '跨段痛点', pri: 'P1' },
+      ]}
+    />
+  );
+  const pains = screen.getByRole('button', { name: '本报告痛点总数：2' });
+  expect(within(pains).getByText('P0 完全阻塞 · 1')).toBeVisible();
+  expect(within(pains).getByText('P1 关键卡点 · 1')).toBeVisible();
+  fireEvent.focus(pains);
+  await waitFor(() =>
+    expect(screen.getByText(/按维度、问题键和标题去重/)).toBeVisible()
+  );
+  fireEvent.click(pains);
+  expect(mockShowAllProblems).toHaveBeenCalledTimes(1);
+});
+
 it('preserves a historical zero score and distinguishes an unscored report', () => {
-  const { rerender } = render(<CiReportOverview journey={journey} day={day} />);
+  const { rerender } = render(
+    <CiReportOverview journey={journey} day={day} problems={[]} />
+  );
   expect(
     screen.getByRole('button', { name: /综合体验评分，0分/ })
   ).toBeVisible();
@@ -242,6 +280,7 @@ it('preserves a historical zero score and distinguishes an unscored report', () 
         },
       }}
       day={day}
+      problems={[]}
     />
   );
   expect(
@@ -251,7 +290,14 @@ it('preserves a historical zero score and distinguishes an unscored report', () 
 });
 
 it('opens the CI scoring rules independently of the report details', () => {
-  render(<CiReportOverview journey={journey} context={context} day={day} />);
+  render(
+    <CiReportOverview
+      journey={journey}
+      context={context}
+      day={day}
+      problems={[]}
+    />
+  );
   fireEvent.click(screen.getByRole('button', { name: '查看综合体验评分规则' }));
   const dialog = screen.getByRole('dialog', { name: '综合体验评分规则' });
   expect(within(dialog).getByText('CI 综合体验评分 v1')).toBeInTheDocument();
