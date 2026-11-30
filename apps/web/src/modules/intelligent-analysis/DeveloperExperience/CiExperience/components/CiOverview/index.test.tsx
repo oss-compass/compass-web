@@ -49,12 +49,6 @@ it('shows the current scoring document in a collapsed QA section at the bottom o
   expect(qa.getByRole('columnheader', { name: '分数区间' })).toBeVisible();
   expect(qa.getByText(/综合分 = 四舍五入/)).toBeVisible();
 
-  fireEvent.change(screen.getByLabelText('评分口径'), {
-    target: { value: 'score-v0.9.0-20261123' },
-  });
-  expect(qa.getByText('历史 · 阶段业务分均值')).toBeVisible();
-  expect(qa.queryByText('95–100')).not.toBeInTheDocument();
-
   fireEvent.click(question);
   expect(question).toHaveAttribute('aria-expanded', 'false');
 });

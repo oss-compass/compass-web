@@ -18,7 +18,7 @@ import {
 import CiScoreInsights from './CiScoreInsights';
 import { REPAIR_RATE_NOTE } from './statusPresentation';
 import { CiScoreRulePanel, CiScoreRuleTrigger } from '../CiScoreRules';
-import { CI_SCORING_VERSION, ciScoringVersionLabel } from '../../scoreVersion';
+import { CI_SCORING_VERSION } from '../../scoreVersion';
 
 const CiTrendModal = dynamic(() => import('./CiTrendModal'));
 const CiRepoProgressSection = dynamic(() => import('./CiRepoProgressSection'), {
@@ -57,16 +57,14 @@ const CiOverview: React.FC<CiOverviewProps> = ({
   const eagerSections =
     captureMode ||
     ['1', 'true'].includes(String(router.query.expandAllTeams ?? ''));
-  const [scoringVersion, setScoringVersion] = React.useState<string>();
   const m = React.useMemo(
     () =>
       computeCommunityOverview(
         data,
         journeys,
-        painError ? undefined : painData,
-        scoringVersion
+        painError ? undefined : painData
       ),
-    [data, journeys, painData, painError, scoringVersion]
+    [data, journeys, painData, painError]
   );
   const [trendModal, setTrendModal] = React.useState<CiTrendItem | null>(null);
   const trackingReady =
@@ -143,31 +141,6 @@ const CiOverview: React.FC<CiOverviewProps> = ({
               </div>
             ))}
           </div>
-          {/* {m.scoringVersions.length > 1 ? (
-            <div className="flex justify-end gap-2 text-sm text-slate-600">
-              <label
-                htmlFor="ci-overview-scoring-version"
-                className="self-center"
-              >
-                评分口径
-              </label>
-              <select
-                id="ci-overview-scoring-version"
-                value={m.scoringVersion}
-                onChange={(event) => {
-                  setScoringVersion(event.target.value);
-                  setTrendModal(null);
-                }}
-                className="rounded-lg border border-slate-300 bg-white px-2 py-1"
-              >
-                {m.scoringVersions.map((version) => (
-                  <option key={version} value={version}>
-                    {ciScoringVersionLabel(version)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null} */}
           <CiScoreInsights
             repos={m.repos}
             overallScore={m.overallScore}
@@ -246,9 +219,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
       {!captureMode && (
         <ExperienceScoreRuleQASection>
           <CiScoreRulePanel
-            version={
-              m.scoringVersions.length ? m.scoringVersion : CI_SCORING_VERSION
-            }
+            version={m.scoringVersion || CI_SCORING_VERSION}
             scope="overview"
           />
         </ExperienceScoreRuleQASection>
