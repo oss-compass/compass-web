@@ -33,6 +33,33 @@ const repo = (id: string, score: number): OverviewScoreCardRepo => ({
   stageScores: [{ key: 'source-metric', label: '后端指标', score }],
 });
 
+it('keeps ranking scores visible and only charts histories with two valid scores', () => {
+  const single = repo('single', 87);
+  const flat = repo('flat', 90);
+  render(
+    <OverviewScoreInsights
+      repos={[
+        single,
+        {
+          ...flat,
+          scoreHistory: [
+            { date: '2026-11-02', score: 90 },
+            ...flat.scoreHistory,
+          ],
+        },
+      ]}
+      overallScore={89}
+    />
+  );
+  expect(screen.getAllByRole('link', { name: '87' })).toHaveLength(2);
+  expect(
+    screen.queryByRole('img', { name: 'single 近期评分趋势' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getAllByRole('img', { name: 'flat 近期评分趋势' })
+  ).toHaveLength(2);
+});
+
 it('shares the distribution, top and bottom cards, sorts real scores and retains zero', () => {
   render(
     <OverviewScoreInsights

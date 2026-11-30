@@ -1,5 +1,8 @@
 import OverviewRepoComparison from '../../../../UserJourney/OverviewDashboard/OverviewRepoComparison';
-import { ScoreSparkline } from '../../../../UserJourney/OverviewDashboard/CloseRateTrendChart';
+import {
+  hasSparklineTrend,
+  ScoreSparkline,
+} from '../../../../UserJourney/OverviewDashboard/CloseRateTrendChart';
 import { useCiRepoComparisonQuery } from '../../queries';
 import React from 'react';
 import Link from 'next/link';
@@ -234,14 +237,17 @@ const CiRepoProgressSection: React.FC<Props> = ({
   const scoreCell = (
     score: number | null,
     history: Array<{ score: number | null }> = []
-  ) => (
-    <div className="overview-close-rate-cell">
-      <ScoreSparkline values={history.slice(-7).map((point) => point.score)} />
-      <span className="text-sm font-semibold text-[var(--overview-slateDark)]">
-        {score?.toFixed(1) ?? '—'}
-      </span>
-    </div>
-  );
+  ) => {
+    const values = history.slice(-7).map((point) => point.score);
+    return (
+      <div className="overview-close-rate-cell">
+        {hasSparklineTrend(values) ? <ScoreSparkline values={values} /> : null}
+        <span className="text-sm font-semibold text-[var(--overview-slateDark)]">
+          {score?.toFixed(1) ?? '—'}
+        </span>
+      </div>
+    );
+  };
   const rateCell = (values: CiTopIssue[]) =>
     trackingReady ? (
       <Tooltip title={REPAIR_RATE_NOTE}>

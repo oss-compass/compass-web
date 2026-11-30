@@ -3,7 +3,7 @@ import { DownOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { Empty, Modal, Popover, Skeleton, Table, Tooltip } from 'antd';
 import type { TableProps } from 'antd';
 import Link from 'next/link';
-import { ScoreSparkline } from './CloseRateTrendChart';
+import { hasSparklineTrend, ScoreSparkline } from './CloseRateTrendChart';
 import { ONBOARDING_SCORE_BANDS, type OverviewScoreBand } from './scoreVisuals';
 
 export type OverviewScoreCardRepo = {
@@ -425,6 +425,7 @@ const RankingColumn: React.FC<{
                 : left.score - right.score
             )
             .slice(0, 3);
+          const trend = repo.scoreHistory.slice(-7).map((point) => point.score);
           return (
             <div
               key={repo.id}
@@ -479,14 +480,14 @@ const RankingColumn: React.FC<{
                 </Tooltip>
               </div>
               <div className="grid grid-cols-[38px_50px] items-center gap-2">
-                <ScoreSparkline
-                  values={repo.scoreHistory
-                    .slice(-7)
-                    .map((point) => point.score)}
-                />
+                {hasSparklineTrend(trend) ? (
+                  <span role="img" aria-label={`${repo.name} 近期评分趋势`}>
+                    <ScoreSparkline values={trend} />
+                  </span>
+                ) : null}
                 <Link
                   href={reportHref(repo)}
-                  className="text-right font-bold tabular-nums text-[var(--overview-blue)] underline underline-offset-2 hover:text-[var(--overview-blueDark)]"
+                  className="col-start-2 text-right font-bold tabular-nums text-[var(--overview-blue)] underline underline-offset-2 hover:text-[var(--overview-blueDark)]"
                 >
                   {Number(repo.latestScore.toFixed(1))}
                 </Link>

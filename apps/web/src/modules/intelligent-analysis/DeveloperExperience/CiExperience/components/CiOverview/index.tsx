@@ -9,7 +9,10 @@ import type { CiRepoKey } from '../../types';
 import type { CiOverviewDataset, CiOverviewJourney } from '../../api';
 import type { CiPainOverview } from '../../overviewApi';
 import { EmptyState } from '../shared';
-import { CloseRateSparkline } from '../../../../UserJourney/OverviewDashboard/CloseRateTrendChart';
+import {
+  CloseRateSparkline,
+  hasSparklineTrend,
+} from '../../../../UserJourney/OverviewDashboard/CloseRateTrendChart';
 import {
   computeCommunityOverview,
   painReportsMatch,
@@ -116,7 +119,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                   {kpi.unit && (
                     <span className="bm-value-suffix">{kpi.unit}</span>
                   )}
-                  {kpi.trend && (
+                  {kpi.trend && hasSparklineTrend(kpi.trend.values) && (
                     <button
                       type="button"
                       className="bm-trend-sparkline"

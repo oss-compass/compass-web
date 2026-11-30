@@ -3,6 +3,9 @@ import type { CloseRateTrendPoint } from './closeRateTrend';
 import { OJ_TREND_COLORS, OJ_TREND_SEVERITY_SEGMENTS } from './constants';
 import { formatPercent } from './utils';
 
+export const hasSparklineTrend = (values: Array<number | null>): boolean =>
+  values.filter((value) => value != null && Number.isFinite(value)).length >= 2;
+
 type CloseRateSparklineProps = {
   values: Array<number | null>;
   width?: number;

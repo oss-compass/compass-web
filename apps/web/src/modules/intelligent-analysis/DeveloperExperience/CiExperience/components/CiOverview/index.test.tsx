@@ -6,6 +6,49 @@ jest.mock('next/router', () => ({ useRouter: () => ({ query: {} }) }));
 jest.mock('next/dynamic', () => () => () => null);
 jest.mock('./CiScoreInsights', () => () => null);
 
+it.each([
+  [[87], false],
+  [[null, 87], false],
+  [[87, 87], true],
+] as const)('renders the trend for %j', (scores, hasTrend) => {
+  const days = scores.map((_, index) => `2026-11-${24 + index}`);
+  render(
+    <CiOverview
+      data={{
+        runtime: { name: 'runtime', workflow: 'ci', days, boards: {} },
+      }}
+      journeys={{
+        runtime: {
+          projectName: 'runtime',
+          workflow: 'ci',
+          days,
+          boards: Object.fromEntries(
+            days.map((day, index) => [
+              day,
+              {
+                scores: {
+                  total: scores[index],
+                  scoring_version: 'ci-experience-v1',
+                },
+              },
+            ])
+          ),
+        },
+      }}
+      onRetryPain={jest.fn()}
+    />
+  );
+  expect(screen.getByText('87')).toBeVisible();
+  const trend = screen.queryByRole('button', {
+    name: '查看综合体验评分趋势',
+  });
+  if (hasTrend) {
+    expect(trend).toBeVisible();
+  } else {
+    expect(trend).not.toBeInTheDocument();
+  }
+});
+
 it('shows the current scoring document in a collapsed QA section at the bottom of the overview', () => {
   const days = ['2026-11-23', '2026-11-24'];
   render(
