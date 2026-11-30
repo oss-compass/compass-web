@@ -65,7 +65,20 @@ it('only groups categories supplied by the API without static empty categories',
       key: 'backend-new-category',
       label: 'backend-new-category',
       repos: [item],
+      showHeading: true,
     },
   ]);
   expect(groupCiRepoCategories([])).toEqual([]);
+});
+
+it('hides the category heading when its only repository has the same name', () => {
+  const opsNn = { ...repo('ops-nn', 87, []), repoCategory: 'ops-nn' };
+  const opsTensor = { ...repo('ops-tensor', 90, []), repoCategory: 'ops-nn' };
+
+  expect(groupCiRepoCategories([opsNn])).toMatchObject([
+    { repos: [opsNn], showHeading: false },
+  ]);
+  expect(groupCiRepoCategories([opsNn, opsTensor])).toMatchObject([
+    { repos: [opsNn, opsTensor], showHeading: true },
+  ]);
 });

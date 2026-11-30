@@ -64,6 +64,8 @@ export const groupCiRepoCategories = (repos: RepoRow[]) => {
     key,
     label: key,
     repos: items,
+    showHeading:
+      key !== '未分类' && (items.length > 1 || key !== items[0].slug),
   }));
 };
 
@@ -451,7 +453,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
         <tbody>
           {groupCiRepoCategories(sortRepos(team.repos)).map((category) => {
             const key = `${team.id}:${category.key}`;
-            const grouped = category.key !== '未分类';
+            const grouped = category.showHeading;
             const hidden = collapsed.includes(key);
             const aggregate = buildCiAggregateRow(
               category.label,

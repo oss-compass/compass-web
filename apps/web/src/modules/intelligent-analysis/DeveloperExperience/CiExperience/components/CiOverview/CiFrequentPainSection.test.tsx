@@ -43,14 +43,20 @@ const issue = (
 });
 
 it('limits the ranking to five groups and opens details matching each closure view', async () => {
+  const description =
+    'AI 泄密扫描触发 agent-hub 403，导致多个仓库的门禁检查失败';
   const issues = [
     {
-      ...issue('one', '执行失败'),
+      ...issue('one', 'infra.agent-hub-403'),
+      title: description,
       responsible_party: '基础设施团队',
       responsible_person: '李四',
     },
-    { ...issue('two', '执行失败', 'confirmed'), responsible_party: '构建团队' },
-    issue('three', '执行失败', 'fixed'),
+    {
+      ...issue('two', 'infra.agent-hub-403', 'confirmed'),
+      responsible_party: '构建团队',
+    },
+    issue('three', 'infra.agent-hub-403', 'fixed'),
     ...Array.from({ length: 5 }, (_, index) =>
       issue(`extra-${index}`, `其他问题${index}`)
     ),
@@ -69,8 +75,14 @@ it('limits the ranking to five groups and opens details matching each closure vi
   expect(
     card.getByRole('cell', { name: '基础设施团队、构建团队' })
   ).toBeVisible();
+  expect(card.queryByText('infra.agent-hub-403')).not.toBeInTheDocument();
+  const problemButton = card.getByRole('button', { name: description });
+  expect(problemButton).toHaveClass('truncate');
+  fireEvent.focus(problemButton);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(description);
+  fireEvent.blur(problemButton);
   fireEvent.click(
-    card.getByRole('button', { name: '查看执行失败的问题数，3项' })
+    card.getByRole('button', { name: `查看${description}的问题数，3项` })
   );
   let dialog = within(await screen.findByRole('dialog'));
   expect(
@@ -100,7 +112,7 @@ it('limits the ranking to five groups and opens details matching each closure vi
 
   fireEvent.click(card.getByRole('radio', { name: '未闭环', exact: true }));
   fireEvent.click(
-    card.getByRole('button', { name: '查看执行失败的未闭环问题数，2项' })
+    card.getByRole('button', { name: `查看${description}的未闭环问题数，2项` })
   );
   dialog = within(screen.getByRole('dialog'));
   expect(
@@ -114,7 +126,7 @@ it('limits the ranking to five groups and opens details matching each closure vi
 
   fireEvent.click(card.getByRole('radio', { name: '已修复', exact: true }));
   fireEvent.click(
-    card.getByRole('button', { name: '查看执行失败的已修复问题数，1项' })
+    card.getByRole('button', { name: '查看实际问题 three的已修复问题数，1项' })
   );
   dialog = within(screen.getByRole('dialog'));
   expect(

@@ -45,13 +45,19 @@ const CiFrequentPainSection: React.FC<{
       title: '问题',
       dataIndex: 'title',
       width: '22%',
-      align: 'center',
-      ellipsis: true,
+      ellipsis: { showTitle: false },
       render: (title: string, row) => (
-        <Tooltip title={title} placement="topLeft">
+        <Tooltip
+          title={
+            <span className="whitespace-pre-wrap break-words">{title}</span>
+          }
+          placement="topLeft"
+          trigger={['hover', 'focus']}
+          styles={{ root: { maxWidth: 'min(520px, calc(100vw - 32px))' } }}
+        >
           <button
             type="button"
-            className="max-w-full truncate font-semibold text-[var(--overview-slateDark)] hover:text-[var(--overview-blue)]"
+            className="block w-full truncate text-left font-semibold text-[var(--overview-slateDark)] hover:text-[var(--overview-blue)]"
             onClick={() => setDetailKey(row.key)}
           >
             {title}

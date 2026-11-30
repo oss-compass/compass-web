@@ -13,6 +13,9 @@ export type CiFrequentPain = {
   issues: CiTopIssue[];
 };
 
+const getProblemType = (issue: CiTopIssue) =>
+  issue.kb.trim() || issue.title.trim() || issue.problemKey;
+
 /** 只汇总各仓最新日报中的有效痛点；跨仓同类问题按维度及后端问题类型合并。 */
 export const buildCiFrequentPains = (
   issues: CiTopIssue[],
@@ -27,8 +30,7 @@ export const buildCiFrequentPains = (
       (view === 'done' && issue.status !== 'fixed')
     )
       return;
-    const title = issue.kb.trim() || issue.title.trim() || issue.problemKey;
-    const key = JSON.stringify([issue.dim, title]);
+    const key = JSON.stringify([issue.dim, getProblemType(issue)]);
     const group = grouped.get(key) ?? [];
     group.push(issue);
     grouped.set(key, group);
@@ -36,7 +38,7 @@ export const buildCiFrequentPains = (
   return Array.from(grouped, ([key, values]) => ({
     key,
     title:
-      values[0].kb.trim() || values[0].title.trim() || values[0].problemKey,
+      values.map((issue) => issue.title.trim()).find(Boolean) || '暂无问题描述',
     dimension: values[0].dim,
     stages: Array.from(
       new Set(values.flatMap((issue) => issue.journeyStages))
@@ -56,7 +58,10 @@ export const buildCiFrequentPains = (
       frequency ||
       right.issues.length - left.issues.length ||
       left.priority.localeCompare(right.priority) ||
-      left.title.localeCompare(right.title, 'zh-CN') ||
+      getProblemType(left.issues[0]).localeCompare(
+        getProblemType(right.issues[0]),
+        'zh-CN'
+      ) ||
       left.key.localeCompare(right.key)
     );
   });

@@ -38,7 +38,7 @@ it('groups backend problem types across repositories, deduplicates reports and p
   );
   expect(groups).toHaveLength(2);
   expect(groups[0]).toMatchObject({
-    title: '执行失败',
+    title: 'one 的实际问题',
     dimension: '稳定性',
     repoCount: 2,
     priority: 'P1',
@@ -79,11 +79,26 @@ it('ranks all problems by repository coverage and open problems by problem count
     issue('b2', 'two', '广泛问题'),
   ];
   expect(
-    buildCiFrequentPains(input, 'all').map((group) => group.title)
+    buildCiFrequentPains(input, 'all').map((group) => group.issues[0].kb)
   ).toEqual(['广泛问题', '集中问题']);
   expect(
-    buildCiFrequentPains(input, 'open').map((group) => group.title)
+    buildCiFrequentPains(input, 'open').map((group) => group.issues[0].kb)
   ).toEqual(['集中问题', '广泛问题']);
+});
+
+it('uses a nonempty description from the group without exposing the problem ID', () => {
+  const noDescription = issue('a', 'one', 'infra.agent-hub-403', {
+    title: ' ',
+  });
+  expect(buildCiFrequentPains([noDescription], 'all')[0].title).toBe(
+    '暂无问题描述'
+  );
+  expect(
+    buildCiFrequentPains(
+      [noDescription, issue('b', 'two', 'infra.agent-hub-403')],
+      'all'
+    )[0].title
+  ).toBe('two 的实际问题');
 });
 
 it('uses actual titles when a problem type is missing and handles empty views', () => {
