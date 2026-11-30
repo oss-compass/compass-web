@@ -1,6 +1,7 @@
 import dayjs, { type Dayjs } from 'dayjs';
 
 import { formatLocalDateTime } from '../../time';
+import { getSeverityLabel } from '../../OverviewDashboard/utils';
 import {
   type PainConfirmationRecord,
   type PainHistoryItem,
@@ -118,16 +119,7 @@ export const getPainLevelLabel = (level: string): string => {
   return item ? item.label : level;
 };
 
-export const formatSeverityLabel = (severity: string) => {
-  const raw = String(severity || '').trim();
-  if (!raw) return '--';
-  const prefix = raw.startsWith('P') ? raw.slice(0, 2) : '';
-  const label = getPainLevelLabel(raw);
-  if (raw === 'P4_TRIVIAL' || label === '非项目本身问题') return label;
-  if (!prefix) return label;
-  if (String(label || '').startsWith(prefix)) return label;
-  return `${prefix}${label}`;
-};
+export const formatSeverityLabel = getSeverityLabel;
 
 export const formatStatusTime = (value?: string | null): string => {
   return formatLocalDateTime(value);

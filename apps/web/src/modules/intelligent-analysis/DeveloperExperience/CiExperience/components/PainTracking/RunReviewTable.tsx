@@ -18,7 +18,7 @@ import type { TrackingScope } from './model';
 import { trackingProblemKey } from './model';
 import RunBatchReview from './RunBatchReview';
 import { RunRuleCell, RunLogCell, RunDecisionCell } from './RunReviewCells';
-import { prURL, runURL } from '../../helpers';
+import { formatRunLabel, prURL, runURL } from '../../helpers';
 import { useCiRepositoryUrl } from '../../repository';
 import { sameReviewProblem, useCiRuleReviews } from '../RuleReviews';
 import {
@@ -171,7 +171,7 @@ const RunReviewTable: React.FC<Props> = ({
     action: CiRunReviewAction;
     revision: number;
     evidence_revision: string;
-    runNumber: number;
+    runLabel: string;
   } | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [reason, setReason] = useState('');
@@ -275,7 +275,7 @@ const RunReviewTable: React.FC<Props> = ({
       action,
       revision: row.review.revision,
       evidence_revision: row.review.evidence_revision,
-      runNumber: row.run.n,
+      runLabel: formatRunLabel(row.run),
     });
     setReason('');
   };
@@ -483,42 +483,52 @@ const RunReviewTable: React.FC<Props> = ({
             {
               title: '执行记录',
               width: 90,
-              render: (_, row) =>
-                row.run.id ? (
+              render: (_, row) => {
+                const href = runURL(repositoryUrl, row.run.id);
+                const label = formatRunLabel(row.run);
+                return href ? (
                   <a
-                    href={runURL(repositoryUrl, row.run.id)}
+                    href={href}
                     target="_blank"
                     rel="noreferrer"
                     className="font-medium text-sky-600 hover:underline"
                   >
-                    #{row.run.n}
+                    {label}
                   </a>
                 ) : (
-                  <span>#{row.run.n}</span>
-                ),
+                  <span>{label}</span>
+                );
+              },
             },
             {
               title: 'PR',
               width: 72,
-              render: (_, row) =>
-                row.run.pr ? (
+              render: (_, row) => {
+                const href = prURL(repositoryUrl, row.run.pr);
+                const label = row.run.pr ? `#${row.run.pr}` : '—';
+                return href ? (
                   <a
-                    href={prURL(repositoryUrl, row.run.pr)}
+                    href={href}
                     target="_blank"
                     rel="noreferrer"
                     className="text-slate-500 hover:text-sky-600"
                   >
-                    #{row.run.pr}
+                    {label}
                   </a>
                 ) : (
-                  <span className="text-slate-300">—</span>
-                ),
+                  <span className="text-slate-500">{label}</span>
+                );
+              },
             },
             {
               title: '阶段 / 任务',
               width: 148,
               render: (_, row) => (
-                <Tooltip title={`${row.run.stage} / ${row.run.job}`}>
+                <Tooltip
+                  title={[row.run.stage, row.run.job]
+                    .filter(Boolean)
+                    .join(' / ')}
+                >
                   <div className="min-w-0">
                     <div className="truncate text-xs font-medium text-slate-600">
                       {row.run.stage || '—'}
@@ -581,7 +591,7 @@ const RunReviewTable: React.FC<Props> = ({
               render: (_, row) => (
                 <RunDecisionCell
                   review={row.review}
-                  runNumber={row.run.n}
+                  runLabel={formatRunLabel(row.run)}
                   loadingAction={
                     activeSubmission?.key === row.key
                       ? activeSubmission.action
@@ -620,7 +630,7 @@ const RunReviewTable: React.FC<Props> = ({
       >
         <div className="space-y-4">
           <p className="text-sm leading-6 text-slate-600">
-            执行记录 #{editing?.runNumber}
+            执行记录 {editing?.runLabel}
             {editing?.action === 'insufficient'
               ? ' · 请说明还需要补充哪些证据。'
               : ' · 请说明判据有误的原因，可附上修正建议。'}
@@ -631,7 +641,7 @@ const RunReviewTable: React.FC<Props> = ({
               *
             </span>
             <Input.TextArea
-              aria-label={`执行记录 #${editing?.runNumber} 原因`}
+              aria-label={`执行记录 ${editing?.runLabel} 原因`}
               placeholder={
                 editing?.action === 'insufficient'
                   ? '请填写缺失的证据'

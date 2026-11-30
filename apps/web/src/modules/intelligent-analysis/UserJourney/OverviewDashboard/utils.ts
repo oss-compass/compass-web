@@ -2,7 +2,7 @@ import type {
   OverviewCardItem,
   OverviewPainPointRow,
 } from '../rawData/apiClient';
-import { NON_ACTIONABLE_SEVERITY } from './constants';
+import { NON_ACTIONABLE_SEVERITY, SEVERITY_CFG } from './constants';
 import type {
   DashboardIssue,
   IssueBucket,
@@ -15,29 +15,37 @@ import type {
   TeamSortKey,
 } from './types';
 
-export const normalizeSeverity = (severity: unknown): Severity => {
-  if (typeof severity !== 'string') return '';
-  if (!severity.trim()) return '';
+const severityAliases = new Map<string, Severity>([
+  ['P0-阻塞', 'P0_BLOCKER'],
+  ['P1-严重', 'P1_CRITICAL'],
+  ['P2-中等', 'P2_MAJOR'],
+  ['P3-次要', 'P3_MINOR'],
+  ['P4-轻微', 'P4_TRIVIAL'],
+  ['极致体验', 'P4_TRIVIAL'],
+  ['P4极致体验', 'P4_TRIVIAL'],
+  ['P4-极致体验', 'P4_TRIVIAL'],
+]);
+for (const severity of Object.keys(SEVERITY_CFG) as Exclude<Severity, ''>[]) {
+  const label = SEVERITY_CFG[severity].label.replace(/\s+/g, '');
+  severityAliases.set(severity, severity);
+  severityAliases.set(severity.split('_')[0], severity);
+  severityAliases.set(label, severity);
+  severityAliases.set(label.replace(/^(P[0-4])/, '$1-'), severity);
+  severityAliases.set(label.replace(/^P[0-4]/, ''), severity);
+}
 
-  const severityMap: Record<string, Severity> = {
-    P0_BLOCKER: 'P0_BLOCKER',
-    'P0-阻塞': 'P0_BLOCKER',
-    'P0-完全阻塞': 'P0_BLOCKER',
-    P1_CRITICAL: 'P1_CRITICAL',
-    'P1-严重': 'P1_CRITICAL',
-    'P1-关键卡点': 'P1_CRITICAL',
-    P2_MAJOR: 'P2_MAJOR',
-    'P2-中等': 'P2_MAJOR',
-    'P2-显著影响': 'P2_MAJOR',
-    P3_MINOR: 'P3_MINOR',
-    'P3-次要': 'P3_MINOR',
-    'P3-轻微影响': 'P3_MINOR',
-    P4_TRIVIAL: 'P4_TRIVIAL',
-    'P4-轻微': 'P4_TRIVIAL',
-    'P4-极致体验': 'P4_TRIVIAL',
-  };
+export const normalizeSeverity = (severity: unknown): Severity =>
+  typeof severity === 'string'
+    ? severityAliases.get(severity.replace(/\s+/g, '').toUpperCase()) ?? ''
+    : '';
 
-  return severityMap[severity] ?? '';
+export const getSeverityLabel = (value: unknown): string => {
+  const severity = normalizeSeverity(value);
+  if (severity) return SEVERITY_CFG[severity].label;
+  return typeof value === 'string' &&
+    /^(?:P5(?:-?共性问题)?|共性问题)$/i.test(value.replace(/\s+/g, ''))
+    ? '共性问题'
+    : '--';
 };
 
 export const normalizeText = (text: string) => text.trim().replace(/\s+/g, ' ');

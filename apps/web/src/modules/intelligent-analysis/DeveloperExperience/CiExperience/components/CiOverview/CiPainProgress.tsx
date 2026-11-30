@@ -6,10 +6,9 @@ import {
   TrendWindowPicker,
 } from '../../../../UserJourney/OverviewDashboard/OverviewSummaryBlock';
 import type { TrendWindow } from '../../../../UserJourney/OverviewDashboard/types';
-import {
-  getIssuePriorityLabel,
-  ISSUE_PRIORITY_LEVELS,
-} from '../../../IssueContribution/components/IssueOverview/IssuePriorityTag';
+import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
+import { SEVERITY_CFG } from '../../../../UserJourney/OverviewDashboard/constants';
+import { getSeverityLabel } from '../../../../UserJourney/OverviewDashboard/utils';
 import { useCiCommonIssuesQuery, useCiPainTrendsQuery } from '../../queries';
 import dynamic from 'next/dynamic';
 import CiCommonIssueProgress from './CiCommonIssueProgress';
@@ -31,6 +30,12 @@ export { REPAIR_RATE_NOTE } from './statusPresentation';
 const CiIssueListModal = dynamic(() =>
   import('./CiIssueTable').then((module) => module.CiIssueListModal)
 );
+
+const priorities = [
+  { priority: 'P0', ...SEVERITY_CFG.P0_BLOCKER },
+  { priority: 'P1', ...SEVERITY_CFG.P1_CRITICAL },
+  { priority: 'P2', ...SEVERITY_CFG.P2_MAJOR },
+] as const;
 
 const CommonIssueList: React.FC<{
   issues: CiTopIssue[];
@@ -87,11 +92,9 @@ const CommonIssueList: React.FC<{
                 new Set(group.issues.flatMap((issue) => issue.journeyStages))
               ).join('、')}
             </span>
-            <span>
-              {getIssuePriorityLabel(
-                group.issues.map((issue) => issue.pri).sort()[0]
-              )}
-            </span>
+            <SeverityBadge
+              severity={group.issues.map((issue) => issue.pri).sort()[0]}
+            />
           </div>
         </li>
       )}
@@ -144,9 +147,6 @@ const CiPainProgress: React.FC<{
   );
   const selected =
     trendWindow.kind === 'weeks' ? points.slice(-trendWindow.weeks) : points;
-  const priorities = ISSUE_PRIORITY_LEVELS.filter((item) =>
-    ['P0', 'P1', 'P2'].includes(item.priority)
-  );
   const open = (state?: string, priority?: string) => {
     const rows = issues.filter(
       (issue) =>
@@ -155,7 +155,7 @@ const CiPainProgress: React.FC<{
     );
     setDetail({
       title: [
-        priority,
+        priority && getSeverityLabel(priority),
         TRACKING_STATES.find((item) => item === state)
           ? CI_OVERVIEW_STATUS_META[state as TrackingStatus].label
           : '痛点问题',
@@ -209,6 +209,7 @@ const CiPainProgress: React.FC<{
                 return {
                   key: item.priority,
                   label: item.label,
+                  badge: <SeverityBadge severity={item.priority} />,
                   color: item.tagColor,
                   counts,
                   total: counts.total,

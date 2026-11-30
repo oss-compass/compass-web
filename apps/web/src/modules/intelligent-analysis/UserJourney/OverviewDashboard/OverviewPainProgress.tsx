@@ -10,6 +10,7 @@ export type OverviewPainState = {
 export type OverviewPainPriority = {
   key: string;
   label: string;
+  badge?: React.ReactNode;
   color: string;
   total: number;
   rate: number;
@@ -116,8 +117,12 @@ const OverviewPainProgress: React.FC<{
                     title={`查看 ${priority.label} 痛点`}
                     onClick={() => onOpen(undefined, priority.key)}
                   >
-                    <i style={{ background: priority.color }} />
-                    {priority.label}
+                    {priority.badge ?? (
+                      <>
+                        <i style={{ background: priority.color }} />
+                        {priority.label}
+                      </>
+                    )}
                   </button>
                   <div className="pain-status-bar">
                     {priority.total === 0 && (

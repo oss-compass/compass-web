@@ -5,7 +5,8 @@ import KeyActionsSection from './KeyActionsSection';
 // import MetricTrendChart from './MetricTrendChart';
 import PainGuidePopoverContent from './PainGuidePopoverContent';
 import { ActionDetailRecord, JourneyStep, StepMetric } from '../types';
-import { getPainClasses } from '../helpers';
+import { getPainClasses, getPainGuideItem } from '../helpers';
+import { SeverityBadge } from '../OverviewDashboard/Badges';
 
 const { Text, Title } = Typography;
 
@@ -145,15 +146,21 @@ const StepDetailCard: React.FC<StepDetailCardProps> = ({
               >
                 <button
                   type="button"
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold ${getPainClasses(
-                    currentStep.painLevel
-                  )}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg focus-visible:outline-blue-600"
                   aria-label="查看痛点等级说明"
                 >
-                  <span>
-                    {currentStep.painLevel} · {currentStep.painLabel}
-                  </span>
-                  <QuestionCircleOutlined className="text-[13px]" />
+                  {currentStep.painLevel === 'P4_TRIVIAL' ? (
+                    <span
+                      className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold leading-[18px] ${getPainClasses(
+                        currentStep.painLevel
+                      )}`}
+                    >
+                      P4 {getPainGuideItem(currentStep.painLevel).label}
+                    </span>
+                  ) : (
+                    <SeverityBadge severity={currentStep.painLevel} />
+                  )}
+                  <QuestionCircleOutlined className="text-[13px] text-slate-500" />
                 </button>
               </Popover>
               <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-medium text-slate-600">

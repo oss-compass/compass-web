@@ -4,6 +4,7 @@ import path from 'path';
 
 it('keeps report and overview runtime dependency graphs free of bundled datasets', () => {
   const base = __dirname;
+  const metricDefinitions = path.join(base, 'ci-metric-definitions.json');
   const visited = new Set<string>();
   const pending = [
     path.join(base, 'index.tsx'),
@@ -24,7 +25,7 @@ it('keeps report and overview runtime dependency graphs free of bundled datasets
       if (!ref.startsWith('.')) continue;
       const target = path.resolve(path.dirname(file), ref);
       if (!target.startsWith(base + path.sep)) continue;
-      expect(target).not.toMatch(/\.json$/);
+      if (target !== metricDefinitions) expect(target).not.toMatch(/\.json$/);
       const resolved = [
         target + '.ts',
         target + '.tsx',

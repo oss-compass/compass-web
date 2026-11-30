@@ -4,6 +4,7 @@ import type {
   CiJourneyStage,
 } from '../../types';
 import { trackingProblemKey } from '../PainTracking/model';
+import { getProblemRecommendations } from '../../helpers';
 
 export const DIM_META: Array<{ key: keyof CiJourneyCells; label: string }> = [
   { key: 'stability', label: '稳定性' },
@@ -34,7 +35,7 @@ export const getStageObservations = (
 ): StageObservation[] => {
   const observations = new Map<string, StageObservation>();
   DIM_META.forEach(({ key, label }) => {
-    const cell = stage.cells[key];
+    const cell = stage.cells?.[key];
     const name = cell?.name?.trim();
     const value = cell?.disp?.trim();
     if (
@@ -55,9 +56,5 @@ export const getStageObservations = (
   return Array.from(observations.values());
 };
 
-/** 一条痛点中实际提供的建议动作记为一项，不拆分自然语言段落。 */
 export const getStageRecommendations = (problems: CiJourneyProblem[]) =>
-  problems.flatMap((problem) => {
-    const action = problem.root.action?.trim();
-    return action ? [{ problem, action }] : [];
-  });
+  problems.flatMap(getProblemRecommendations);

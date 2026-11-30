@@ -281,6 +281,25 @@ test('reviews a single run in the pain table using the shared submitter', async 
   ).not.toBeInTheDocument();
 });
 
+test('keeps records reviewable when optional display fields are null', async () => {
+  const run = {
+    id: 'run1',
+    n: null,
+    pr: null,
+    t: null,
+    stage: null,
+    job: null,
+    msg: null,
+  };
+  fetchRows.mockResolvedValue({ items: [{ ...rows[0], run }] });
+  page({ ...problem, runs: [run] });
+  await screen.findByText('编译判据说明');
+  expect(
+    screen.getByRole('button', { name: '执行记录 run1：判据正确' })
+  ).toBeEnabled();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+});
+
 test('keeps old execution records visible when no review data is available', async () => {
   fetchRows.mockResolvedValue({ items: [] });
   page();

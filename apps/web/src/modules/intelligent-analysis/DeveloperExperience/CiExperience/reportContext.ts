@@ -7,7 +7,31 @@ export type CiObservedMetric = {
   score: number | null;
   weight: number | null;
 };
+export type CiStageScoring = {
+  state: 'evaluated' | 'blocked' | 'not_evaluated';
+  score: number | null;
+  reason: string | null;
+  band: [number, number] | null;
+  pain_count: number;
+  excluded_pain_count: number;
+  metrics: Array<{ metric_id: string; label: string; score: number | null }>;
+  metric_count: number;
+  metric_average: number | null;
+};
+
+export type CiReportScoring = {
+  version: string;
+  total: number | null;
+  grade: string | null;
+  stage_count: number;
+  stages: Record<string, CiStageScoring>;
+  revision: number;
+  calculated_at: string;
+};
+
 export type CiReportContext = {
+  scoring?: CiReportScoring;
+
   day: string;
   repo: string;
   name: string;

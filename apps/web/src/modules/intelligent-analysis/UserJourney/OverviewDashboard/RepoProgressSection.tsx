@@ -32,6 +32,7 @@ import {
 import { CheckOutlined, FilterFilled, RightOutlined } from '@ant-design/icons';
 import type { TableProps } from 'antd';
 import { SEVERITY_CFG } from './constants';
+import { SeverityBadge } from './Badges';
 import {
   getDevxNodeKey,
   isActiveRerunJob,
@@ -3390,6 +3391,19 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
                 popupMatchSelectWidth={false}
                 popupClassName="overview-select-dropdown"
                 getPopupContainer={(node) => node.parentElement ?? node}
+                optionRender={(option) => (
+                  <SeverityBadge severity={String(option.value)} />
+                )}
+                tagRender={({ value, label, closable, onClose, isMaxTag }) =>
+                  isMaxTag ? (
+                    <span className="px-1.5 text-xs">{label}</span>
+                  ) : (
+                    <SeverityBadge
+                      severity={String(value)}
+                      onClose={closable ? onClose : undefined}
+                    />
+                  )
+                }
                 options={SEVERITY_ORDER.map((severity) => ({
                   value: severity,
                   label: SEVERITY_CFG[severity].label,

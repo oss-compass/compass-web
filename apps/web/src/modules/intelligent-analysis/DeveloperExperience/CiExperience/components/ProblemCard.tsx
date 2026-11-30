@@ -35,7 +35,7 @@ const ProblemCard: React.FC<ProblemCardProps> = ({ problem, repo }) => {
   const metaParts: string[] = [
     `影响面：${im.runs || 0} run · ${im.prs || 0} PR`,
   ];
-  if (im.streak_days > 1) {
+  if ((im.streak_days ?? 0) > 1) {
     metaParts.push(
       `持续第 ${im.streak_days} 天（窗口累计 ${im.window_total} 起）`
     );

@@ -138,6 +138,11 @@ it('shows the current parent status even after pending historical confirmations 
   await waitFor(() => expect(fetchOverviewParentChildren).toHaveBeenCalled());
   await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   expect(within(table).getByText('已确认待修复')).toBeInTheDocument();
+  expect(within(table).getByText('P1 关键卡点')).toHaveStyle({
+    background: '#fffbeb',
+    borderColor: '#fde68a',
+    color: '#f4840c',
+  });
   expect(within(table).queryByText('待确认')).not.toBeInTheDocument();
   expect(
     within(table).getByRole('link', { name: '20261014_0749' })

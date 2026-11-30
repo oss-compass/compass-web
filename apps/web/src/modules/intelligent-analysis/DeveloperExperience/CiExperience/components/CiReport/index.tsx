@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
 import type {
-  CiDimKey,
-  CiPri,
   CiJourneyFocus,
   CiProblem,
   CiRepoKey,
@@ -49,13 +47,11 @@ const CiReport: React.FC<CiReportProps> = ({
     ...(data.boards[day]?.problems ?? []),
     ...(journeyBoard?.stages.flatMap((stage) => stage.problems) ?? []),
     ...(journeyBoard?.unsegProblems ?? []),
-  ]).sort((a, b) => a.pri.localeCompare(b.pri) || b.impact.prs - a.impact.prs);
-  const [dimension, setDimension] = useState<CiDimKey | null>(null);
-  const [priority, setPriority] = useState<CiPri | null>(null);
-  const resetFilters = () => {
-    setDimension(null);
-    setPriority(null);
-  };
+  ]).sort(
+    (a, b) =>
+      a.pri.localeCompare(b.pri) ||
+      (b.impact?.prs ?? -1) - (a.impact?.prs ?? -1)
+  );
   const [journeyFocus, setJourneyFocus] = useState<CiJourneyFocus | null>(null);
   const handleProblemJump = (p: CiProblem) => {
     setJourneyFocus({
@@ -83,9 +79,6 @@ const CiReport: React.FC<CiReportProps> = ({
             scope={scope}
             repo={repo}
             problems={problems}
-            activeDimension={dimension}
-            activePriority={priority}
-            onResetFilters={resetFilters}
             onProblemJump={handleProblemJump}
           >
             <div className="rounded-3xl border border-white/80 bg-white/90 p-6 shadow-[0_24px_70px_rgba(15,23,42,0.08)] md:p-4">
@@ -93,24 +86,16 @@ const CiReport: React.FC<CiReportProps> = ({
                 journey={journey}
                 context={context}
                 day={day}
-                board={data.boards[day]}
-                onProblemJump={handleProblemJump}
-                problems={problems}
-                activeDimension={dimension}
-                activePriority={priority}
-                onFilterChange={(nextDimension, nextPriority) => {
-                  setDimension(nextDimension);
-                  setPriority(nextPriority);
-                }}
+                metricBoard={data.boards[day]}
               />
 
               <div className="mt-2 border-slate-100 pt-5">
                 <CiJourneyPanorama
                   journey={journey}
                   repo={repo}
-                  workflow={data.workflow}
                   day={day}
                   focus={journeyFocus}
+                  scoring={context?.scoring}
                 />
               </div>
             </div>

@@ -4,19 +4,12 @@ import { FilterFilled } from '@ant-design/icons';
 import { Descriptions, Modal, Table, Tag, Tooltip } from 'antd';
 import type { TableProps } from 'antd';
 import type { CiPri } from '../../types';
+import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
+import { getSeverityLabel } from '../../../../UserJourney/OverviewDashboard/utils';
 import { CI_OVERVIEW_STATUS_META } from './statusPresentation';
 import type { CiTopIssue } from './communityMetrics';
 
 export type CiReportHref = (repo: string, day?: string) => string;
-export const CiPriorityTag: React.FC<{ pri: CiPri }> = ({ pri }) => (
-  <Tag
-    className="!mr-0"
-    color={pri === 'P0' ? 'red' : pri === 'P1' ? 'orange' : 'default'}
-  >
-    {pri}
-  </Tag>
-);
-
 const issueName = (issue: CiTopIssue) => issue.kb || issue.title;
 const issueParty = (issue: CiTopIssue) =>
   issue.responsible_party?.trim() || '—';
@@ -65,10 +58,15 @@ const CiIssueTable: React.FC<{
   });
   const columns: TableProps<CiTopIssue>['columns'] = [
     {
-      ...columnFilter('pri', '优先级', (issue) => [issue.pri]),
+      ...columnFilter(
+        'pri',
+        '优先级',
+        (issue) => [issue.pri],
+        getSeverityLabel
+      ),
       dataIndex: 'pri',
       width: '10%',
-      render: (pri: CiPri) => <CiPriorityTag pri={pri} />,
+      render: (pri: CiPri) => <SeverityBadge severity={pri} />,
     },
     {
       ...columnFilter('problem', '问题', (issue) => [issueName(issue)]),
@@ -189,7 +187,7 @@ const CiIssueTable: React.FC<{
                 {detail.day}
               </Descriptions.Item>
               <Descriptions.Item label="优先级">
-                <CiPriorityTag pri={detail.pri} />
+                <SeverityBadge severity={detail.pri} />
               </Descriptions.Item>
               <Descriptions.Item label="处理状态">
                 {CI_OVERVIEW_STATUS_META[detail.status].label}

@@ -20,6 +20,7 @@ import {
 import { formatLocalDateTime } from '../time';
 import OperationGuide from '../../DeveloperExperience/components/OperationGuide';
 import { isCommonIssue } from '../OverviewDashboard/utils';
+import { SeverityBadge } from '../OverviewDashboard/Badges';
 /* ─── 图标 ─── */
 export const EvidenceIcon: React.FC<{ className?: string }> = ({
   className = '',
@@ -295,14 +296,11 @@ const StatusBadgePopoverContent: React.FC<{
   prLink,
   retestPassedFileKey,
 }) => {
-  const style = getPainLevelStyle(severity);
   return (
     <div className="max-w-xs space-y-2 text-sm">
       <div className="flex items-center gap-1.5 text-xs text-slate-500">
         <span className="font-medium text-slate-600">严重程度：</span>
-        <span className={`${style.text} font-semibold`}>
-          {formatSeverityLabel(severity)}
-        </span>
+        <SeverityBadge severity={severity} />
       </div>
       {commonIssueType ? (
         <div className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -548,17 +546,6 @@ const normalizePainText = (value: string) => value.trim().replace(/\s+/g, ' ');
 
 const isSamePainText = (left: string, right: string) =>
   normalizePainText(left) === normalizePainText(right);
-
-const formatSeverityLabel = (severity: string) => {
-  const raw = String(severity || '').trim();
-  if (!raw) return '--';
-  const prefix = raw.startsWith('P') ? raw.slice(0, 2) : '';
-  const label = getPainLevelLabel(raw);
-  if (raw === 'P4_TRIVIAL' || label === '非项目本身问题') return label;
-  if (!prefix) return label;
-  if (String(label || '').startsWith(prefix)) return label;
-  return `${prefix}${label}`;
-};
 
 const isNonProjectSeverity = (severity?: string | null) => {
   const raw = String(severity || '').trim();
@@ -1506,14 +1493,17 @@ const PainPointItem: React.FC<{
         >
           {order}
         </span>
-        <div className="flex flex-1 items-start justify-between gap-3">
-          <div className="flex-1 py-0.5">{text}</div>
-          <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3 gap-y-1">
+          <div className="min-w-0 flex-1 break-words py-0.5">{text}</div>
+          <div className="flex max-w-full flex-wrap items-center gap-1.5">
             <LinkStepsButton
               toolIds={toolIds}
               taskId={highlightTaskId || stepId}
               onClick={onStepClick}
             />
+            {displayState.effectiveSeverity ? (
+              <SeverityBadge severity={displayState.effectiveSeverity} />
+            ) : null}
             <PainPointBadge
               canConfirm={canConfirm}
               displayState={displayState}
@@ -1921,7 +1911,6 @@ const HistoryPainTable: React.FC<{
               const severity = item.severity || 'P4_TRIVIAL';
               const ownerText =
                 String(item.teamOwner || item.owner || '').trim() || '--';
-              const severityStyle = getPainLevelStyle(severity);
               const childIds = item.childIds ?? [];
               const entries: Array<{
                 painId?: string;
@@ -1990,11 +1979,7 @@ const HistoryPainTable: React.FC<{
                     </Tooltip>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
-                    <span
-                      className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${severityStyle.bg} ${severityStyle.text} ${severityStyle.border}`}
-                    >
-                      {formatSeverityLabel(severity)}
-                    </span>
+                    <SeverityBadge severity={severity} />
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
                     <span

@@ -3,7 +3,6 @@ import OverviewScoreInsights, {
   type OverviewScoreCardRepo,
 } from '../../../../UserJourney/OverviewDashboard/OverviewScoreInsights';
 import { OVERVIEW_SCORE_BANDS } from '../../../../UserJourney/OverviewDashboard/scoreVisuals';
-import { getCiMetricDescription } from '../../metricDescriptions';
 import type { CiRepoSummary } from './communityMetrics';
 import type { CiReportHref } from './CiIssueTable';
 import { useCiRepoTeams } from './useCiRepoTeams';
@@ -30,10 +29,7 @@ const CiScoreInsights: React.FC<{
                 : '未分配团队'),
             reportUrl: reportHref(repo.repo, repo.latestDay),
             latestScore: repo.scoreOverall,
-            stageScores: repo.scoreMetrics.map((metric) => ({
-              ...metric,
-              description: getCiMetricDescription(metric.label),
-            })),
+            stageScores: repo.stageScores,
             scoreHistory: repo.scoreHistory,
           },
         ]
@@ -43,6 +39,7 @@ const CiScoreInsights: React.FC<{
       repos={scoreRepos}
       overallScore={overallScore}
       scoreBands={OVERVIEW_SCORE_BANDS}
+      itemLabel="阶段"
     />
   );
 };

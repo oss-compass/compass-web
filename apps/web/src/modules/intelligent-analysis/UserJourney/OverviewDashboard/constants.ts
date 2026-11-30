@@ -22,7 +22,7 @@ export const SEVERITY_CFG: Record<
   }
 > = {
   P0_BLOCKER: {
-    label: 'P0完全阻塞',
+    label: 'P0 完全阻塞',
     bg: 'bg-[var(--overview-redSoft)]',
     text: 'text-[var(--overview-redDark)]',
     border: 'border-[var(--overview-redBorder)]',
@@ -30,7 +30,7 @@ export const SEVERITY_CFG: Record<
     tagColor: OVERVIEW_COLORS.priorityBlocker,
   },
   P1_CRITICAL: {
-    label: 'P1关键卡点',
+    label: 'P1 关键卡点',
     bg: 'bg-[var(--overview-orangeSoft)]',
     text: 'text-[var(--overview-orangeDark)]',
     border: 'border-[var(--overview-orangeBorder)]',
@@ -38,7 +38,7 @@ export const SEVERITY_CFG: Record<
     tagColor: OVERVIEW_COLORS.progressPending,
   },
   P2_MAJOR: {
-    label: 'P2显著影响',
+    label: 'P2 显著影响',
     bg: 'bg-[var(--overview-blueSoft)]',
     text: 'text-[var(--overview-blueDark)]',
     border: 'border-[var(--overview-blueBorder)]',
@@ -46,7 +46,7 @@ export const SEVERITY_CFG: Record<
     tagColor: OVERVIEW_COLORS.progressInProgress,
   },
   P3_MINOR: {
-    label: 'P3轻微影响',
+    label: 'P3 轻微影响',
     bg: 'bg-[var(--overview-slateSoft)]',
     text: 'text-[var(--overview-slate)]',
     border: 'border-[var(--overview-slateBorder)]',
@@ -54,7 +54,7 @@ export const SEVERITY_CFG: Record<
     tagColor: OVERVIEW_COLORS.slateLight,
   },
   P4_TRIVIAL: {
-    label: 'P4极致体验',
+    label: 'P4 非项目本身问题',
     bg: 'bg-[var(--overview-slateSoft)]',
     text: 'text-[var(--overview-slate)]',
     border: 'border-[var(--overview-slateBorder)]',
@@ -73,22 +73,22 @@ export const OJ_TREND_COLORS = {
 export const OJ_TREND_SEVERITY_SEGMENTS = [
   {
     key: 'p3' as const,
-    label: 'P3 轻微影响',
+    label: SEVERITY_CFG.P3_MINOR.label,
     markerColor: SEVERITY_CFG.P3_MINOR.tagColor,
   },
   {
     key: 'p2' as const,
-    label: 'P2 显著影响',
+    label: SEVERITY_CFG.P2_MAJOR.label,
     markerColor: SEVERITY_CFG.P2_MAJOR.tagColor,
   },
   {
     key: 'p1' as const,
-    label: 'P1 关键卡点',
+    label: SEVERITY_CFG.P1_CRITICAL.label,
     markerColor: SEVERITY_CFG.P1_CRITICAL.tagColor,
   },
   {
     key: 'p0' as const,
-    label: 'P0 完全阻塞',
+    label: SEVERITY_CFG.P0_BLOCKER.label,
     markerColor: SEVERITY_CFG.P0_BLOCKER.tagColor,
   },
 ] as const;

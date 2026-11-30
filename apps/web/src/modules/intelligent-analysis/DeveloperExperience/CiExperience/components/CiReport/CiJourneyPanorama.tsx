@@ -1,21 +1,31 @@
-import { CiProblemRuleSummary, CiRunRuleCell } from '../RuleReviews';
+import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
 import { useCiRepositoryUrl } from '../../repository';
-import { getCiMetricDescription } from '../../metricDescriptions';
+import { getCiMetricDefinition } from '../../metricDescriptions';
+import CiMetricPopover from '../CiMetricPopover';
+import {
+  getPainGuideItem,
+  getPainLevelFromScore,
+} from '../../../../UserJourney/helpers';
+import PainGuidePopoverContent from '../../../../UserJourney/components/PainGuidePopoverContent';
 import React, { useEffect, useId, useState } from 'react';
 import { CiPainTrackingButton, useCiResponsibleParty } from '../PainTracking';
+import { trackingProblemKey } from '../PainTracking/model';
 import {
   AppstoreOutlined,
   ArrowRightOutlined,
+  CheckCircleFilled,
   CodeOutlined,
   CommentOutlined,
   DownOutlined,
+  ExclamationCircleFilled,
   ExperimentOutlined,
   FlagOutlined,
   MessageOutlined,
   RedoOutlined,
   RocketOutlined,
+  SmileFilled,
 } from '@ant-design/icons';
-import { Card, Tooltip } from 'antd';
+import { Card, Checkbox, Modal, Popover, Tooltip } from 'antd';
 import type {
   CiJourneyFocus,
   CiJourneyProblem,
@@ -26,30 +36,33 @@ import type {
 import {
   ROOT_STATUS_LABEL,
   formatProblemEvidence,
-  priBadgeClass,
+  formatRunLabel,
+  getProblemRecommendations,
+  isCiScore,
   problemKey,
   prURL,
   rootStatusBadgeClass,
   runURL,
 } from '../../helpers';
 import {
-  DIM_META,
   getStageProblems,
   getStageObservations,
   getStageRecommendations,
 } from './journeySummary';
 
+import type { CiReportScoring } from '../../reportContext';
+
 type CiJourneyPanoramaProps = {
+  scoring?: CiReportScoring;
   journey: CiJourney;
   repo: CiRepoKey;
-  workflow: string;
   day: string;
   /** 外部跳转请求（报告概览问题行点击）：切段 + 滚动定位 + 高亮同一问题 */
   focus?: CiJourneyFocus | null;
 };
 
 type EvaluatedStage = CiJourneyStage & { segscore: number };
-type Tone = 'good' | 'warn' | 'bad';
+type StageGrade = ReturnType<typeof getPainGuideItem>;
 
 /** 段元信息（图标 / 主题色 / 英文眉标 / 简介），按段名索引（仓无关，家族同构） */
 const SEG_META: Record<
@@ -105,43 +118,53 @@ const segMeta = (seg: string) =>
     code: '',
   };
 
-const scoreTone = (score: number): Tone => {
-  if (score >= 80) {
-    return 'good';
-  }
-  if (score >= 60) {
-    return 'warn';
-  }
-  return 'bad';
-};
+const stageGrade = (score: number) =>
+  getPainGuideItem(getPainLevelFromScore(score));
+const isHighRisk = (level: StageGrade['level']) =>
+  level === 'P0_BLOCKER' || level === 'P1_CRITICAL';
 
-const SCORE_TONE_TEXT: Record<Tone, string> = {
-  good: 'text-emerald-600',
-  warn: 'text-amber-600',
-  bad: 'text-rose-600',
-};
-
-const CARD_TONE: Record<Tone, string> = {
-  good: 'border-emerald-200 bg-white',
-  warn: 'border-amber-200 bg-white',
-  bad: 'border-rose-200 bg-white',
+const StageScoreStatus: React.FC<{
+  grade: StageGrade;
+  stageColor: string;
+}> = ({ grade, stageColor }) => {
+  const Icon =
+    grade.iconType === 'check'
+      ? CheckCircleFilled
+      : grade.iconType === 'smile'
+      ? SmileFilled
+      : ExclamationCircleFilled;
+  return (
+    <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-slate-600">
+      <Icon style={{ color: grade.accentColor }} />
+      <Popover
+        title={
+          <div className="text-sm font-semibold text-slate-900">等级说明</div>
+        }
+        trigger={['hover', 'focus']}
+        placement="bottom"
+        overlayStyle={{ maxWidth: 'min(760px, calc(100vw - 32px))' }}
+        content={
+          <PainGuidePopoverContent
+            currentPainLevel={grade.level}
+            currentColor={stageColor}
+          />
+        }
+      >
+        <span
+          tabIndex={0}
+          className="cursor-help decoration-dotted underline-offset-2 hover:underline"
+        >
+          {grade.label}
+        </span>
+      </Popover>
+    </div>
+  );
 };
 
 const getStarText = (stars: number) => {
   const filled = Math.max(0, Math.min(5, Math.round(stars)));
   return `${'★'.repeat(filled)}${'☆'.repeat(5 - filled)}`;
 };
-
-/** 段状态：任一维需处理即整段需处理 */
-const stageAttention = (stage: CiJourneyStage) =>
-  DIM_META.some(({ key }) => stage.cells[key]?.word === '需处理');
-
-/** 段状态词：按优先级 需处理 > 关注 > 正常 扫描四维格（对齐源页 renderStrip 逻辑） */
-const STATUS_WORDS = ['需处理', '关注', '正常'] as const;
-const stageStatusWord = (stage: CiJourneyStage) =>
-  STATUS_WORDS.find((w) =>
-    DIM_META.some(({ key }) => stage.cells[key]?.word === w)
-  ) ?? '未评估';
 
 /** 段内问题总数（用于左菜单红点） */
 const stageProblemCount = (stage: CiJourneyStage) =>
@@ -154,9 +177,8 @@ const StageCard: React.FC<{
   onClick: () => void;
 }> = ({ stage, active, onClick }) => {
   const meta = segMeta(stage.seg);
-  const tone = scoreTone(stage.segscore);
-  const attention = stageAttention(stage);
-  const statusWord = stageStatusWord(stage);
+  const grade = stageGrade(stage.segscore);
+  const attention = isHighRisk(grade.level);
   const stars = Math.round(stage.segscore / 20);
   const problems = getStageProblems(stage);
   const observations = getStageObservations(stage);
@@ -166,17 +188,21 @@ const StageCard: React.FC<{
       <div
         role="button"
         tabIndex={0}
+        aria-pressed={active}
         onClick={onClick}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+          if (
+            e.target === e.currentTarget &&
+            (e.key === 'Enter' || e.key === ' ')
+          ) {
             e.preventDefault();
             onClick();
           }
         }}
-        title={`${stage.seg} · ${statusWord}`}
+        title={`${stage.seg} · ${grade.label}`}
         className={`flex h-[260px] w-full cursor-pointer flex-col rounded-[20px] border px-4 pb-3 pt-4 shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-200 ${
-          CARD_TONE[tone]
-        } ${stage.parallel ? 'border-dashed border-indigo-300' : ''} ${
+          grade.cardClassName
+        } ${stage.parallel ? 'border-dashed' : ''} ${
           active
             ? 'ring-2 ring-violet-400'
             : attention
@@ -205,30 +231,17 @@ const StageCard: React.FC<{
           {getStarText(stars)}
         </div>
         <div className="mt-1.5 text-center">
-          <span
-            className={`text-[28px] font-semibold leading-none ${SCORE_TONE_TEXT[tone]}`}
-          >
+          <span className="text-[28px] font-semibold leading-none text-slate-900">
             {stage.segscore}
           </span>
           <span className="ml-1 text-xs font-medium text-slate-500">分</span>
         </div>
-        <div
-          className={`mt-1 text-center text-[12px] font-medium ${
-            statusWord === '需处理'
-              ? 'text-rose-600'
-              : statusWord === '关注'
-              ? 'text-amber-600'
-              : 'text-slate-400'
-          }`}
-        >
-          {statusWord}
-        </div>
-
-        <div className="mt-3 flex flex-1 flex-col justify-end rounded-2xl border border-slate-200/70 bg-white/80 px-2 py-1.5">
+        <div className="mt-3 flex flex-1 flex-col justify-center rounded-2xl border border-slate-200/70 bg-white/80 px-2 py-1.5">
+          <StageScoreStatus grade={grade} stageColor={meta.color} />
           <div
             role="group"
             aria-label={`${stage.seg}统计`}
-            className="grid grid-cols-3"
+            className="mt-2 grid grid-cols-3"
           >
             {[
               {
@@ -276,7 +289,7 @@ const StageCard: React.FC<{
 
 /** 左侧旅程段菜单（对齐 Issue 体验路径总览 IssueStageDirectory 交互/UI） */
 const JourneyDirectory: React.FC<{
-  stages: EvaluatedStage[];
+  stages: CiJourneyStage[];
   activeKey: string;
   unsegCount: number;
   onSelect: (key: string) => void;
@@ -326,7 +339,10 @@ const JourneyDirectory: React.FC<{
                     active ? 'text-slate-300' : 'text-slate-500'
                   }`}
                 >
-                  {segMeta(stage.seg).code} · {stage.segscore} 分
+                  {segMeta(stage.seg).code} ·{' '}
+                  {isCiScore(stage.segscore)
+                    ? `${stage.segscore} 分`
+                    : '未评估'}
                 </span>
               </span>
               {probn > 0 ? (
@@ -394,70 +410,46 @@ const JourneyDirectory: React.FC<{
   </Card>
 );
 
-/** 段趋势缩略折线（对齐设计稿 spark：折线 + 末点，自动取值域） */
-const StageSpark: React.FC<{ series: number[] }> = ({ series }) => {
-  const w = 200;
-  const h = 36;
-  const pad = 3;
-  const nums = series.filter((v) => Number.isFinite(v));
-  const mn = nums.length ? Math.min(...nums) : 0;
-  const mx = nums.length ? Math.max(...nums) : 1;
-  const range = mx - mn;
-  const n = series.length;
-  const step = n > 1 ? (w - pad * 2) / (n - 1) : 0;
-  const yOf = (v: number) =>
-    range === 0
-      ? h / 2
-      : pad + (h - pad * 2) - ((v - mn) / range) * (h - pad * 2);
-  const pts = series.map((v, i) => ({ x: pad + step * i, y: yOf(v) }));
-  const line = pts
-    .map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-    .join(' ');
-  const last = pts[pts.length - 1];
-  return (
-    <svg
-      viewBox={`0 0 ${w} ${h}`}
-      className="h-auto w-[240px] max-w-full"
-      role="img"
-      aria-label="近 7 个观测日趋势"
-    >
-      <path d={line} fill="none" stroke="#6366f1" strokeWidth={2} />
-      {last ? <circle cx={last.x} cy={last.y} r={3} fill="#6366f1" /> : null}
-    </svg>
-  );
-};
+const neutralPainTagClass = 'border-slate-200 bg-slate-50 text-slate-600';
+const responsiblePartyTagClasses = new Map([
+  ['业务团队', 'border-sky-200 bg-sky-50 text-sky-700'],
+  ['开发者', 'border-emerald-200 bg-emerald-50 text-emerald-700'],
+  ['平台', 'border-violet-200 bg-violet-50 text-violet-700'],
+  ['待确认', neutralPainTagClass],
+  ['—', neutralPainTagClass],
+]);
+const painDetailSectionClass = 'text-sm leading-relaxed text-slate-600';
+const painDetailHeadingClass = 'font-semibold text-slate-700';
 
 /** 段内单个问题卡（对齐 Issue StagePainCard：可展开、rose 主题、内嵌 run×PR 表） */
 const StageProblem: React.FC<{
   problem: CiJourneyProblem;
-  repo: CiRepoKey;
+  responsibleParty: string;
   /** 外部跳转定位时临时高亮 */
   highlighted?: boolean;
-}> = ({ problem, repo, highlighted }) => {
+}> = ({ problem, responsibleParty, highlighted }) => {
   const repositoryUrl = useCiRepositoryUrl();
-  const responsibleParty = useCiResponsibleParty();
   const { root, impact } = problem;
+  const runs = problem.runs ?? [];
+  const recommendations = getProblemRecommendations(problem);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (highlighted) setOpen(true);
   }, [highlighted]);
   const [runsOpen, setRunsOpen] = useState(false);
-  const metaLines: string[] = [];
-  if (impact) {
-    const parts = [
-      `${impact.runs} 次执行`,
-      `${impact.prs} PR`,
-      `连续 ${impact.streak_days} 天`,
-      `窗口累计 ${impact.window_total}`,
-    ];
-    if (impact.wasted_min != null) {
-      parts.push(`浪费 ${impact.wasted_min} 分钟`);
-    }
-    metaLines.push(`影响：${parts.join(' · ')}`);
-    if (impact.cross) {
-      metaLines.push(...impact.cross);
-    }
-  }
+  const [failureDetail, setFailureDetail] = useState<{
+    runLabel: string;
+    message: string;
+  } | null>(null);
+  const partyTagClass =
+    responsiblePartyTagClasses.get(responsibleParty) ??
+    'border-teal-200 bg-teal-50 text-teal-700';
+  const metadataTagClass =
+    'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium';
+  const impactTags = [
+    impact?.runs == null ? '影响 Run 数未知' : `影响 ${impact.runs} Run`,
+    impact?.prs == null ? '影响 PR 数未知' : `影响 ${impact.prs} PR`,
+  ];
   return (
     <div
       data-prob-key={problemKey(problem)}
@@ -472,30 +464,26 @@ const StageProblem: React.FC<{
           aria-expanded={open}
           className="min-w-0 flex-1 text-left"
         >
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-center gap-2">
+          <span
+            className={`block text-sm font-medium leading-6 text-slate-900 ${
+              open ? '' : 'line-clamp-2'
+            }`}
+          >
+            {problem.title}
+          </span>
+          <span className="mt-2 flex flex-wrap items-center gap-2">
+            <span className={`${metadataTagClass} ${partyTagClass}`}>
+              责任方：{responsibleParty}
+            </span>
+            <SeverityBadge severity={problem.pri} />
+            {impactTags.map((label) => (
               <span
-                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-bold ${
-                  priBadgeClass[problem.pri]
-                }`}
+                key={label}
+                className={`${metadataTagClass} ${neutralPainTagClass}`}
               >
-                {problem.pri}
+                {label}
               </span>
-              <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-500">
-                {problem.dim}
-              </span>
-            </span>
-            <span
-              className={`mt-2 block text-sm font-medium leading-6 text-slate-900 ${
-                open ? '' : 'line-clamp-2'
-              }`}
-            >
-              {problem.title}
-            </span>
-            <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1 break-words text-xs text-slate-500">
-              <span>责任方：{responsibleParty(problem)}</span>
-              <span>责任人：{problem.responsible_person?.trim() || '—'}</span>
-            </span>
+            ))}
           </span>
         </button>
         <div className="flex shrink-0 items-start gap-2 pt-0.5">
@@ -515,64 +503,75 @@ const StageProblem: React.FC<{
           </button>
         </div>
       </div>
-      <CiProblemRuleSummary problem={problem} />
 
       {open ? (
         <div className="border-t border-slate-200 px-4 py-4">
-          {metaLines.map((m, i) => (
-            <div
-              key={i}
-              className="mb-1 text-sm leading-relaxed text-slate-500"
-            >
-              {m}
-            </div>
-          ))}
-          <div className="mt-2 rounded-2xl bg-slate-50 p-3">
+          <section aria-label="根因分析" className={painDetailSectionClass}>
             <div className="flex items-center gap-2">
-              <b className="text-sm font-semibold text-slate-700">可能根因</b>
-              <span
-                className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-semibold ${
-                  rootStatusBadgeClass[root.status]
-                }`}
-              >
-                {ROOT_STATUS_LABEL[root.status]}
-              </span>
+              <h5 className={painDetailHeadingClass}>根因分析</h5>
+              {root.status !== 'known' ? (
+                <span
+                  className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-semibold ${
+                    rootStatusBadgeClass[root.status]
+                  }`}
+                >
+                  {ROOT_STATUS_LABEL[root.status]}
+                </span>
+              ) : null}
             </div>
-            {root.cause ? (
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                {root.cause}
-              </p>
-            ) : null}
-            {root.evidence && root.evidence.length ? (
-              <div className="mt-2 text-sm leading-relaxed text-slate-600">
-                <b className="font-semibold text-slate-700">已核证据</b>
-                <ul className="mt-1 list-disc pl-5">
-                  {root.evidence.map((e, i) => (
-                    <li key={i}>{formatProblemEvidence(e)}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+            <p className="mt-1 whitespace-pre-wrap">
+              {root.cause || '未提供根因分析。'}
+            </p>
             {root.guess ? (
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              <p className="mt-2">
                 <b className="font-semibold text-slate-700">推测(未核)</b>：
                 {root.guess}
               </p>
             ) : null}
-            {root.action ? (
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                <b className="font-semibold text-slate-700">建议动作</b>：
-                {root.action}
-                {root.dest ? (
-                  <span className="ml-1 text-xs text-slate-400">
-                    → {root.dest}
-                  </span>
-                ) : null}
-              </p>
-            ) : null}
-          </div>
+          </section>
 
-          {problem.runs.length ? (
+          <section
+            aria-label="已核证据"
+            className={`mt-3 ${painDetailSectionClass}`}
+          >
+            <h5 className={painDetailHeadingClass}>已核证据</h5>
+            {root.evidence?.length ? (
+              <ul className="mt-1 list-disc pl-5">
+                {root.evidence.map((evidence, index) => (
+                  <li key={index}>{formatProblemEvidence(evidence)}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>未提供已核证据。</p>
+            )}
+          </section>
+
+          <section
+            aria-label="建议"
+            className={`mt-3 ${painDetailSectionClass}`}
+          >
+            <h5 className={painDetailHeadingClass}>建议</h5>
+            {recommendations.length ? (
+              <ol className="mt-1 list-decimal space-y-1 pl-5">
+                {recommendations.map(({ action, executor }, index) => (
+                  <li key={index}>
+                    <span className="whitespace-pre-wrap break-words">
+                      {action}
+                    </span>
+                    {executor ? (
+                      <span className="ml-2 text-xs text-slate-500">
+                        执行方：{executor}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>未提供建议。</p>
+            )}
+          </section>
+
+          {runs.length ? (
             <div className="mt-3">
               <button
                 type="button"
@@ -582,7 +581,7 @@ const StageProblem: React.FC<{
               >
                 <span>关联执行记录</span>
                 <span className="font-normal text-slate-400">
-                  共 {problem.runs.length} 条
+                  共 {runs.length} 条
                 </span>
                 <DownOutlined
                   className={`ml-auto text-xs text-slate-400 transition-transform ${
@@ -592,117 +591,183 @@ const StageProblem: React.FC<{
               </button>
               {runsOpen ? (
                 <div className="mt-2 overflow-x-auto rounded-2xl border border-slate-200">
-                  <table className="w-full min-w-[640px] border-collapse text-sm">
+                  <table className="w-full min-w-[680px] table-fixed border-collapse text-sm">
                     <thead className="bg-slate-50/80">
                       <tr className="text-slate-500">
-                        <th className="border-b border-slate-200 px-3 py-2 text-left font-semibold">
+                        <th className="w-28 border-b border-slate-200 px-3 py-2 text-left font-semibold">
                           run
                         </th>
-                        <th className="border-b border-slate-200 px-3 py-2 text-left font-semibold">
+                        <th className="w-24 border-b border-slate-200 px-3 py-2 text-left font-semibold">
                           PR
                         </th>
-                        <th className="border-b border-slate-200 px-3 py-2 text-right font-semibold">
-                          触发
+                        <th className="w-28 whitespace-nowrap border-b border-slate-200 px-3 py-2 text-left font-semibold">
+                          触发时间
                         </th>
-                        <th className="border-b border-slate-200 px-3 py-2 text-left font-semibold">
-                          失败位置
+                        <th className="w-[24%] border-b border-slate-200 px-3 py-2 text-left font-semibold">
+                          失败任务
                         </th>
                         <th className="border-b border-slate-200 px-3 py-2 text-left font-semibold">
                           失败信息 / 说明
                         </th>
-                        <th className="border-b border-slate-200 px-3 py-2 text-left font-semibold">
-                          判据 / 审核
-                        </th>
                       </tr>
                     </thead>
                     <tbody>
-                      {problem.runs.map((r) => (
-                        <tr key={r.id} className="align-top text-slate-600">
-                          <td className="border-b border-slate-100 px-3 py-2">
-                            <a
-                              href={runURL(repositoryUrl, r.id)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-blue-600 hover:underline"
-                            >
-                              #{r.n}
-                            </a>
-                          </td>
-                          <td className="border-b border-slate-100 px-3 py-2">
-                            <a
-                              href={prURL(repositoryUrl, r.pr)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-blue-600 hover:underline"
-                            >
-                              {r.pr}
-                            </a>
-                          </td>
-                          <td className="border-b border-slate-100 px-3 py-2 text-right tabular-nums">
-                            {r.t}
-                          </td>
-                          <td className="border-b border-slate-100 px-3 py-2">
-                            {r.stage} / {r.job}
-                          </td>
-                          <td className="border-b border-slate-100 px-3 py-2 text-slate-400">
-                            {r.msg}
-                          </td>
-                          <td className="border-b border-slate-100 px-3 py-2">
-                            <CiRunRuleCell problem={problem} run={r} />
-                          </td>
-                        </tr>
-                      ))}
+                      {runs.map((run, index) => {
+                        const runHref = runURL(repositoryUrl, run.id);
+                        const prHref = prURL(repositoryUrl, run.pr);
+                        const runLabel = formatRunLabel(run);
+                        const message = run.msg;
+                        return (
+                          <tr key={index} className="align-top text-slate-600">
+                            <td className="border-b border-slate-100 px-3 py-2">
+                              {runHref ? (
+                                <a
+                                  href={runHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-blue-600 hover:underline"
+                                >
+                                  {runLabel}
+                                </a>
+                              ) : (
+                                runLabel
+                              )}
+                            </td>
+                            <td className="border-b border-slate-100 px-3 py-2">
+                              {prHref ? (
+                                <a
+                                  href={prHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-blue-600 hover:underline"
+                                >
+                                  {run.pr}
+                                </a>
+                              ) : (
+                                run.pr ?? '—'
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap border-b border-slate-100 px-3 py-2 tabular-nums">
+                              {run.t ?? '—'}
+                            </td>
+                            <td className="break-words border-b border-slate-100 px-3 py-2">
+                              {run.job?.trim() || '—'}
+                            </td>
+                            <td className="border-b border-slate-100 px-3 py-2 text-slate-500">
+                              {message?.trim() ? (
+                                <button
+                                  type="button"
+                                  aria-label={`查看执行记录 ${runLabel} 的失败信息`}
+                                  aria-haspopup="dialog"
+                                  onClick={() =>
+                                    setFailureDetail({ runLabel, message })
+                                  }
+                                  className="flex w-full items-center gap-2 rounded-lg text-left hover:text-blue-600 focus-visible:outline-blue-500"
+                                >
+                                  <span className="min-w-0 flex-1 truncate">
+                                    {message}
+                                  </span>
+                                  <span className="shrink-0 text-xs font-medium text-blue-600">
+                                    详情
+                                  </span>
+                                </button>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               ) : null}
             </div>
-          ) : null}
+          ) : (
+            <p className="mt-3 text-sm text-slate-500">未提供关联执行记录。</p>
+          )}
+          <Modal
+            open={failureDetail !== null}
+            title="失败信息 / 说明"
+            width="80vw"
+            footer={null}
+            styles={{ body: { padding: 0 } }}
+            onCancel={() => setFailureDetail(null)}
+            destroyOnHidden
+          >
+            {failureDetail ? (
+              <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
+                <p className="mb-2 text-xs font-medium text-slate-500">
+                  执行记录 {failureDetail.runLabel}
+                </p>
+                <pre className="whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2.5 font-mono text-sm leading-relaxed text-slate-700 [overflow-wrap:anywhere]">
+                  {failureDetail.message}
+                </pre>
+              </div>
+            ) : null}
+          </Modal>
         </div>
       ) : null}
     </div>
   );
 };
 
-const StageRecommendations: React.FC<{ problems: CiJourneyProblem[] }> = ({
-  problems,
-}) => {
-  const recommendations = getStageRecommendations(problems);
+type EngineeringPainFilter = {
+  included: boolean;
+  onChange: (included: boolean) => void;
+};
+
+const StagePainSection: React.FC<{
+  problems: CiJourneyProblem[];
+  engineeringFilter: EngineeringPainFilter;
+  highlightKey?: string | null;
+  emptyText: string;
+}> = ({ problems, engineeringFilter, highlightKey, emptyText }) => {
+  const getResponsibleParty = useCiResponsibleParty();
+  const visibleProblems = problems
+    .map((problem, index) => ({
+      problem,
+      key: `${trackingProblemKey(problem)}-${index}`,
+      responsibleParty: getResponsibleParty(problem),
+    }))
+    .filter(
+      ({ responsibleParty }) =>
+        engineeringFilter.included || responsibleParty.trim() !== '工程'
+    );
+
   return (
-    <section aria-label="建议" className="border-t border-slate-200 pt-6">
-      <div className="flex items-center justify-between gap-3">
-        <h4 className="text-base font-semibold text-slate-900">建议</h4>
-        <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-          {recommendations.length} 项
+    <section aria-label="痛点" className="border-t border-slate-200 pt-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h4 className="text-base font-semibold text-slate-900">痛点</h4>
+          <Checkbox
+            checked={engineeringFilter.included}
+            onChange={(event) =>
+              engineeringFilter.onChange(event.target.checked)
+            }
+          >
+            <span className="text-xs">包含工程责任方痛点</span>
+          </Checkbox>
+        </div>
+        <span className="inline-flex shrink-0 items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600">
+          {visibleProblems.length} 项
         </span>
       </div>
-      {recommendations.length ? (
-        <ul className="mt-4 space-y-3">
-          {recommendations.map(({ problem, action }) => (
-            <li
-              key={`${problem.dimkey}-${problemKey(problem)}`}
-              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_10px_20px_rgba(15,23,42,0.04)]"
-            >
-              <p className="whitespace-pre-line break-words px-4 py-4 text-sm leading-7 text-slate-800">
-                {action}
-              </p>
-              <div className=">lg:grid-cols-2 grid gap-x-6 gap-y-2 border-t border-slate-100 bg-slate-50/60 px-4 py-3 text-xs leading-5 text-slate-600">
-                <p className="min-w-0 break-words">
-                  <span className="font-medium text-slate-400">关联痛点：</span>
-                  {problem.title}
-                </p>
-                {problem.root.dest?.trim() ? (
-                  <p className="min-w-0 break-words">
-                    <span className="font-medium text-slate-400">执行方：</span>
-                    {problem.root.dest}
-                  </p>
-                ) : null}
-              </div>
-            </li>
+      {visibleProblems.length ? (
+        <div className="mt-4 flex flex-col gap-4">
+          {visibleProblems.map(({ problem, key, responsibleParty }) => (
+            <StageProblem
+              key={key}
+              problem={problem}
+              responsibleParty={responsibleParty}
+              highlighted={highlightKey === problemKey(problem)}
+            />
           ))}
-        </ul>
+        </div>
       ) : (
-        <p className="mt-3 text-sm text-slate-500">本步骤暂未提供建议。</p>
+        <p className="mt-3 text-sm text-slate-500">
+          {problems.length ? '当前筛选下暂无痛点。' : emptyText}
+        </p>
       )}
     </section>
   );
@@ -710,19 +775,16 @@ const StageRecommendations: React.FC<{ problems: CiJourneyProblem[] }> = ({
 
 /**
  * 右侧旅程段详情面板（对齐 Issue 体验路径总览详情卡：头部 icon + 标题 + 简介 + 徽章行；
- * 主体=四维明细卡片网格 + 段趋势 + 段内问题）。
+ * 主体=关键指标和段内问题）。
  */
 const StageDetailPanel: React.FC<{
-  stage: EvaluatedStage;
-  repo: CiRepoKey;
-  workflow: string;
+  stage: CiJourneyStage;
+  engineeringFilter: EngineeringPainFilter;
   highlightKey?: string | null;
-}> = ({ stage, repo, workflow, highlightKey }) => {
+}> = ({ stage, engineeringFilter, highlightKey }) => {
   const meta = segMeta(stage.seg);
   const problems = getStageProblems(stage);
   const observations = getStageObservations(stage);
-  const recommendations = getStageRecommendations(problems);
-  const [dimsOpen, setDimsOpen] = useState(true);
 
   return (
     <div className=">lg:h-full overflow-hidden rounded-[28px] border border-slate-200/80 bg-white shadow-[0_18px_42px_rgba(15,23,42,0.06)]">
@@ -751,8 +813,11 @@ const StageDetailPanel: React.FC<{
           <span className="inline-flex items-center gap-1.5 rounded-full border border-fuchsia-300 bg-[linear-gradient(180deg,#fdf4ff_0%,#fae8ff_100%)] px-3.5 py-1.5 text-sm font-semibold text-fuchsia-700">
             <span>步骤得分</span>
             <span className="text-base leading-none text-fuchsia-900">
-              {stage.segscore}
+              {isCiScore(stage.segscore) ? stage.segscore : '未评估'}
             </span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-700">
+            指标 <b className="text-base leading-none">{observations.length}</b>
           </span>
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold ${
@@ -766,21 +831,6 @@ const StageDetailPanel: React.FC<{
               {problems.length}
             </span>
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-700">
-            指标 <b className="text-base leading-none">{observations.length}</b>
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-700">
-            建议{' '}
-            <b className="text-base leading-none">{recommendations.length}</b>
-          </span>
-          {stage.bare.length ? (
-            <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-600">
-              <span>具体定位</span>
-              <span className="break-words text-xs font-semibold text-slate-700">
-                {workflow} · {stage.bare.join(' / ')}
-              </span>
-            </span>
-          ) : null}
         </div>
       </div>
 
@@ -797,186 +847,67 @@ const StageDetailPanel: React.FC<{
             </span>
           </div>
           {observations.length ? (
-            <ul className=">lg:grid-cols-3 >2xl:grid-cols-4 mt-3 grid grid-cols-2 gap-3 pb-1">
+            <ul className=">lg:grid-cols-3 >2xl:grid-cols-4 mt-3 grid grid-cols-2 gap-3 pb-1 sm:grid-cols-1">
               {observations.map((observation) => {
-                const description = getCiMetricDescription(observation.name);
+                const metric = getCiMetricDefinition(observation.name);
+                const note =
+                  metric?.name === '平台失败率' &&
+                  /[起次]$/.test(observation.value)
+                    ? '本条日报展示的是失败次数。'
+                    : undefined;
                 return (
-                  <li
+                  <CiMetricPopover
                     key={JSON.stringify([observation.name, observation.value])}
-                    className="min-w-0 rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-[0_10px_20px_rgba(15,23,42,0.04)]"
+                    label={observation.name}
+                    note={note}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 text-[13px] font-medium leading-5 text-slate-600">
-                        {observation.name}
+                    <li
+                      tabIndex={metric ? 0 : undefined}
+                      className={`flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_10px_20px_rgba(15,23,42,0.04)] ${
+                        metric
+                          ? 'cursor-help hover:border-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 break-words text-[13px] font-medium leading-5 text-slate-600">
+                          {metric?.name ?? observation.name}
+                        </div>
+                        <div className="flex max-w-[50%] flex-wrap justify-end gap-1">
+                          {observation.dimensions.map((dimension) => (
+                            <span
+                              key={dimension}
+                              className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium leading-4 text-slate-600"
+                            >
+                              {dimension}
+                            </span>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                    <div className="mt-2 break-words text-[22px] font-bold leading-none tracking-tight text-slate-900">
-                      {observation.value}
-                    </div>
-                    {description ? (
-                      <p className="mt-2 text-xs leading-5 text-slate-500">
-                        {description}
-                      </p>
-                    ) : null}
-                    <Tooltip title={observation.dimensions.join(' · ')}>
-                      <div className="mt-3 truncate text-[12px] leading-5 text-slate-400">
-                        {observation.dimensions.join(' · ')}
+                      <div className="mt-2 break-words text-[22px] font-bold tabular-nums leading-none tracking-tight text-slate-900">
+                        {observation.value}
                       </div>
-                    </Tooltip>
-                  </li>
+                      {metric ? (
+                        <p className="mt-auto truncate pt-2 text-xs leading-5 text-slate-500">
+                          {metric.description}
+                        </p>
+                      ) : null}
+                    </li>
+                  </CiMetricPopover>
                 );
               })}
             </ul>
           ) : (
-            <p className="mt-3 text-sm text-slate-500">
-              本步骤暂无阶段指标，仓库级参考项见四维明细。
-            </p>
+            <p className="mt-3 text-sm text-slate-500">本步骤暂无阶段指标。</p>
           )}
         </section>
-        {/* 四维明细 */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setDimsOpen((v) => !v)}
-            aria-expanded={dimsOpen}
-            className="flex w-full items-center justify-between gap-3 text-left"
-          >
-            <span className="flex flex-wrap items-center gap-2">
-              <h4 className="text-base font-semibold text-slate-900">
-                四维明细
-              </h4>
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5 text-xs text-slate-400">
-              {dimsOpen ? '收起' : '展开'}
-              <DownOutlined
-                className={`text-xs transition-transform ${
-                  dimsOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </span>
-          </button>
-          {dimsOpen ? (
-            <>
-              <div className="mt-3 overflow-x-auto rounded-2xl">
-                <table className="w-full min-w-[760px] border-collapse text-sm">
-                  <thead>
-                    <tr>
-                      {[
-                        '维度',
-                        '分数',
-                        '状态',
-                        '代表指标（当日值）',
-                        '问题',
-                      ].map((heading, index) => (
-                        <th
-                          key={heading}
-                          className={`border-b border-slate-200 bg-slate-50/80 px-3 py-2 text-xs font-semibold text-slate-500 ${
-                            index === 1 || index === 4
-                              ? 'text-right'
-                              : 'text-left'
-                          }`}
-                        >
-                          {heading}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {DIM_META.map(({ key, label }) => {
-                      const cell = stage.cells[key];
-                      const attention = cell.word === '需处理';
-                      return (
-                        <tr
-                          key={label}
-                          className={cell.fallback ? 'bg-slate-50/50' : ''}
-                        >
-                          <td className="border-b border-slate-100 px-3 py-2 font-medium text-slate-700">
-                            {label}
-                          </td>
-                          <td className="border-b border-slate-100 px-3 py-2 text-right font-semibold tabular-nums text-slate-900">
-                            {cell.fallback ? '—' : cell.score ?? '—'}
-                          </td>
-                          <td
-                            className={`border-b border-slate-100 px-3 py-2 ${
-                              attention
-                                ? 'font-semibold text-rose-600'
-                                : 'text-slate-500'
-                            }`}
-                          >
-                            {cell.fallback ? '—' : cell.word}
-                          </td>
-                          <td className="border-b border-slate-100 px-3 py-2 text-slate-500">
-                            {cell.fallback ? (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-xs text-slate-400">
-                                  该阶段无{label}日度信号
-                                </span>
-                                {cell.score != null ? (
-                                  <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-500">
-                                    仓库{label} {cell.score} 分 · 仅参考
-                                  </span>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <>
-                                <span className="text-xs text-slate-400">
-                                  {cell.name}
-                                </span>{' '}
-                                <b className="font-semibold text-slate-800">
-                                  {cell.disp}
-                                </b>
-                              </>
-                            )}
-                          </td>
-                          <td className="border-b border-slate-100 px-3 py-2 text-right tabular-nums text-slate-600">
-                            {cell.fallback || !cell.probn ? '·' : cell.probn}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
 
-              {/* 段趋势缩略折线 */}
-              <div className="mt-3 w-[320px] max-w-full rounded-2xl bg-slate-50 px-4 py-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-500">
-                    {stage.trend.name}
-                  </span>
-                  <span className="text-xs text-slate-400">近 7 个观测日</span>
-                </div>
-                <div className="mt-1">
-                  <StageSpark series={stage.trend.series} />
-                </div>
-              </div>
-            </>
-          ) : null}
-        </div>
-
-        <section aria-label="痛点" className="border-t border-slate-200 pt-6">
-          <div className="flex items-center justify-between gap-3">
-            <h4 className="text-base font-semibold text-slate-900">痛点</h4>
-            <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600">
-              {problems.length} 项
-            </span>
-          </div>
-          {problems.length ? (
-            <div className="mt-4 flex flex-col gap-4">
-              {problems.map((p, i) => (
-                <StageProblem
-                  key={i}
-                  problem={p}
-                  repo={repo}
-                  highlighted={highlightKey === problemKey(p)}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="mt-3 text-sm text-slate-500">该步骤当日暂无痛点。</p>
-          )}
-        </section>
-        <StageRecommendations problems={problems} />
+        <StagePainSection
+          problems={problems}
+          engineeringFilter={engineeringFilter}
+          highlightKey={highlightKey}
+          emptyText="该步骤当日暂无痛点。"
+        />
       </div>
     </div>
   );
@@ -985,9 +916,9 @@ const StageDetailPanel: React.FC<{
 /** 跨段/未映射问题详情面板（无四维表、无趋势，仅展示问题列表） */
 const UnsegDetailPanel: React.FC<{
   problems: CiJourneyProblem[];
-  repo: CiRepoKey;
+  engineeringFilter: EngineeringPainFilter;
   highlightKey?: string | null;
-}> = ({ problems, repo, highlightKey }) => (
+}> = ({ problems, engineeringFilter, highlightKey }) => (
   <div className=">lg:h-full overflow-hidden rounded-[28px] border border-slate-200/80 bg-white shadow-[0_18px_42px_rgba(15,23,42,0.06)]">
     <div className=">md:px-5 border-b border-slate-100 bg-[linear-gradient(180deg,#fbfdff_0%,#f8fbff_100%)] px-4 py-4">
       <div className="flex items-start gap-4">
@@ -1011,29 +942,12 @@ const UnsegDetailPanel: React.FC<{
       </div>
     </div>
     <div className=">md:p-5 space-y-6 p-4">
-      <section aria-label="痛点" className="border-t border-slate-200 pt-6">
-        <div className="flex items-center justify-between gap-3">
-          <h4 className="text-base font-semibold text-slate-900">痛点</h4>
-          <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600">
-            {problems.length} 项
-          </span>
-        </div>
-        {problems.length ? (
-          <div className="mt-4 flex flex-col gap-4">
-            {problems.map((p, i) => (
-              <StageProblem
-                key={i}
-                problem={p}
-                repo={repo}
-                highlighted={highlightKey === problemKey(p)}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="mt-3 text-sm text-slate-500">当日无跨段/未映射问题。</p>
-        )}
-      </section>
-      <StageRecommendations problems={problems} />
+      <StagePainSection
+        problems={problems}
+        engineeringFilter={engineeringFilter}
+        highlightKey={highlightKey}
+        emptyText="当日无跨段/未映射问题。"
+      />
     </div>
   </div>
 );
@@ -1041,34 +955,45 @@ const UnsegDetailPanel: React.FC<{
 /**
  * 开发者旅程全景图：主轴=当日已评估的旅程段（借鉴社区入门体验旅程全景图样式），
  * 每卡=段综合分 + 星级 + 状态词 + 段三宫格。详情区为主从式布局（对齐 Issue 体验路径总览）：
- * 左=旅程段菜单，右=段详情（四维明细 / 段趋势 / 段内问题）；顶部卡片与左菜单双向联动。
+ * 左=旅程段菜单，右=段详情（关键指标 / 段内问题）；顶部卡片与左菜单双向联动。
  * 内容参考 v2 设计稿；日观测板 / 周复盘切换已隐藏，默认只展示日观测板。
  */
 const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
   journey,
   repo,
-  workflow,
   day,
   focus,
+  scoring,
 }) => {
   const board = journey.boards[day];
   const stages = (board?.stages ?? []).filter(
-    (stage): stage is EvaluatedStage => stage.segscore != null
+    (stage): stage is EvaluatedStage => isCiScore(stage.segscore)
   );
+  const detailStages = scoring
+    ? (board?.stages ?? []).filter(
+        (stage) => isCiScore(stage.segscore) || scoring.stages[stage.seg]
+      )
+    : stages;
   const unsegProblems = board?.unsegProblems ?? [];
-  // 默认选中首个「有问题」段，其次首个「需处理」段（对齐设计稿默认落在系统测试）
   const defaultKey =
     stages.find((s) => stageProblemCount(s) > 0)?.seg ??
-    stages.find((s) => stageAttention(s))?.seg ??
+    stages.find((stage) => isHighRisk(stageGrade(stage.segscore).level))?.seg ??
     stages[0]?.seg ??
+    detailStages.find((stage) => stageProblemCount(stage) > 0)?.seg ??
+    detailStages[0]?.seg ??
     (unsegProblems.length > 0 ? '__unseg' : '');
   const [selectedKey, setSelectedKey] = useState<string>(defaultKey);
   const activeKey =
     (selectedKey === '__unseg' && unsegProblems.length > 0) ||
-    stages.some((stage) => stage.seg === selectedKey)
+    detailStages.some((stage) => stage.seg === selectedKey)
       ? selectedKey
       : defaultKey;
   const [detailExpanded, setDetailExpanded] = useState(true);
+  const [includeEngineering, setIncludeEngineering] = useState(true);
+  const engineeringFilter = {
+    included: includeEngineering,
+    onChange: setIncludeEngineering,
+  };
   const detailId = useId();
   const selectStage = (key: string) => {
     setSelectedKey(key);
@@ -1089,7 +1014,7 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
       !focus ||
       (focus.seg === '__unseg'
         ? unsegProblems.length === 0
-        : !stages.some((stage) => stage.seg === focus.seg))
+        : !detailStages.some((stage) => stage.seg === focus.seg))
     ) {
       return;
     }
@@ -1111,7 +1036,7 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.nonce]);
 
-  const activeStage = stages.find((stage) => stage.seg === activeKey);
+  const activeStage = detailStages.find((stage) => stage.seg === activeKey);
 
   return (
     <section>
@@ -1135,7 +1060,7 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
         </div>
 
         {/* 旅程段按可用宽度自动分列，空间不足时换行，避免横向滚动。 */}
-        <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(208px,1fr))] items-start gap-x-10 gap-y-6 px-2 pb-2 pt-1">
+        <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,208px),1fr))] items-start gap-x-10 gap-y-6 px-2 pb-2 pt-1">
           {stages.length === 0 ? (
             <p className="text-center text-sm text-slate-500">
               当日暂无已评估的旅程步骤。
@@ -1225,7 +1150,7 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
               <div className=">lg:w-[240px] >lg:flex-none">
                 <div className=">lg:sticky >lg:top-5">
                   <JourneyDirectory
-                    stages={stages}
+                    stages={detailStages}
                     activeKey={activeKey}
                     unsegCount={unsegProblems.length}
                     onSelect={selectStage}
@@ -1237,14 +1162,13 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
                 {activeKey === '__unseg' ? (
                   <UnsegDetailPanel
                     problems={unsegProblems}
-                    repo={repo}
+                    engineeringFilter={engineeringFilter}
                     highlightKey={highlightKey}
                   />
                 ) : activeStage ? (
                   <StageDetailPanel
                     stage={activeStage}
-                    repo={repo}
-                    workflow={workflow}
+                    engineeringFilter={engineeringFilter}
                     highlightKey={highlightKey}
                   />
                 ) : null}

@@ -89,6 +89,39 @@ it('reads the 19-repository catalog and validates all overview datasets', async 
   );
 });
 
+it('accepts latest-day stages and rejects a malformed stage projection', async () => {
+  const data = fixture();
+  const payload = {
+    catalog: [{ repo: 'runtime' }],
+    datasets: { runtime: data.dataset },
+    journeys: {
+      runtime: {
+        ...data.journey,
+        boards: {
+          '2026-11-03': {
+            scores: { total: 80 },
+            stages: [{ seg: '编译', segscore: 0 }],
+          },
+        },
+      },
+    },
+  };
+  request.mockResolvedValueOnce(payload);
+  expect(
+    (await fetchCiDatasets()).journeys.runtime.boards['2026-11-03'].stages
+  ).toEqual([{ seg: '编译', segscore: 0 }]);
+  request.mockResolvedValueOnce({
+    ...payload,
+    journeys: {
+      runtime: {
+        ...payload.journeys.runtime,
+        boards: { '2026-11-03': { stages: {} } },
+      },
+    },
+  });
+  await expect(fetchCiDatasets()).rejects.toThrow('阶段评分格式异常');
+});
+
 it.each([
   ['ops-nn', 'opsnn'],
   ['ops-transformer', 'opstransformer'],

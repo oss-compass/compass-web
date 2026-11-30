@@ -31,11 +31,14 @@ const useScoreColor = () => {
     bands.find((band) => band.matches(score))?.color ?? 'var(--overview-slate)';
 };
 
+type ScoreItemLabel = '指标' | '阶段';
+
 type Props = {
   repos: OverviewScoreCardRepo[];
   overallScore: number | null;
   isLoading?: boolean;
   scoreBands?: OverviewScoreBand[];
+  itemLabel?: ScoreItemLabel;
 };
 
 type DistributionItem = {
@@ -89,7 +92,8 @@ const buildTeamDistribution = (
 };
 
 const buildMetricDistribution = (
-  repos: OverviewScoreCardRepo[]
+  repos: OverviewScoreCardRepo[],
+  byStage: boolean
 ): DistributionItem[] => {
   const grouped = new Map<
     string,
@@ -127,14 +131,19 @@ const buildMetricDistribution = (
       (left, right) =>
         (left.groupOrder ?? 0) - (right.groupOrder ?? 0) ||
         (left.groupKey ?? '').localeCompare(right.groupKey ?? '') ||
-        (left.groupKey ? right.score - left.score : 0)
+        (byStage
+          ? left.label.localeCompare(right.label, 'zh-CN')
+          : left.groupKey
+          ? right.score - left.score
+          : 0)
     );
 };
 
 const DistributionRows: React.FC<{
   items: DistributionItem[];
+  itemLabel: string;
   onOpen: (item: DistributionItem, band: OverviewScoreBand) => void;
-}> = ({ items, onOpen }) => {
+}> = ({ items, itemLabel, onOpen }) => {
   const SCORE_BANDS = React.useContext(ScoreBandsContext);
   const scoreColor = useScoreColor();
   const detailItems = items.filter((item) => item.key !== '__all_teams__');
@@ -163,7 +172,7 @@ const DistributionRows: React.FC<{
             {item.description ? (
               <QuestionCircleOutlined
                 className="shrink-0 text-[12px] text-[var(--overview-slateLight)]"
-                title="查看指标说明"
+                title={`查看${itemLabel}说明`}
               />
             ) : null}
           </span>
@@ -243,10 +252,11 @@ const DistributionRows: React.FC<{
   );
 };
 
-const ScoreDistribution: React.FC<Omit<Props, 'isLoading'>> = ({
-  repos,
-  overallScore,
-}) => {
+const ScoreDistribution: React.FC<{
+  repos: OverviewScoreCardRepo[];
+  overallScore: number | null;
+  itemLabel: ScoreItemLabel;
+}> = ({ repos, overallScore, itemLabel }) => {
   const SCORE_BANDS = React.useContext(ScoreBandsContext);
   const scoreColor = useScoreColor();
   const [dimension, setDimension] = React.useState<'team' | 'metric'>('team');
@@ -258,8 +268,8 @@ const ScoreDistribution: React.FC<Omit<Props, 'isLoading'>> = ({
     () =>
       dimension === 'team'
         ? buildTeamDistribution(repos, overallScore)
-        : buildMetricDistribution(repos),
-    [dimension, overallScore, repos]
+        : buildMetricDistribution(repos, itemLabel === '阶段'),
+    [dimension, itemLabel, overallScore, repos]
   );
   const detailRows = detail
     ? detail.item.values
@@ -277,7 +287,7 @@ const ScoreDistribution: React.FC<Omit<Props, 'isLoading'>> = ({
     },
     { title: '责任团队', render: (_value, record) => record.repo.team },
     {
-      title: '得分',
+      title: dimension === 'metric' && itemLabel === '阶段' ? '阶段分' : '得分',
       width: 100,
       align: 'right',
       render: (_value, record) => (
@@ -318,7 +328,7 @@ const ScoreDistribution: React.FC<Omit<Props, 'isLoading'>> = ({
             {(
               [
                 ['责任团队', 'team'],
-                ['指标', 'metric'],
+                [itemLabel, 'metric'],
               ] as const
             ).map(([label, value]) => (
               <button
@@ -342,12 +352,17 @@ const ScoreDistribution: React.FC<Omit<Props, 'isLoading'>> = ({
       {items.length ? (
         <DistributionRows
           items={items}
+          itemLabel={itemLabel}
           onOpen={(item, band) => setDetail({ item, band })}
         />
       ) : (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="暂无评分数据"
+          description={
+            dimension === 'metric' && itemLabel === '阶段'
+              ? '暂无阶段评分'
+              : '暂无评分数据'
+          }
         />
       )}
       <Modal
@@ -378,8 +393,9 @@ const RankingColumn: React.FC<{
   title: string;
   repos: OverviewScoreCardRepo[];
   direction: 'top' | 'bottom';
-  onOpenMetrics: (repo: OverviewScoreCardRepo) => void;
-}> = ({ title, repos, direction, onOpenMetrics }) => {
+  itemLabel: ScoreItemLabel;
+  onOpenScores: (repo: OverviewScoreCardRepo) => void;
+}> = ({ title, repos, direction, itemLabel, onOpenScores }) => {
   const scoreColor = useScoreColor();
   return (
     <section aria-label={title} className="min-w-0 flex-1 overflow-x-auto">
@@ -390,7 +406,9 @@ const RankingColumn: React.FC<{
         <span aria-hidden="true" />
         <span>仓库 / 责任团队</span>
         <span className="pr-7 text-center">
-          {direction === 'top' ? '得分最高的 3 项指标' : '得分最低的 3 项指标'}
+          得分{direction === 'top' ? '最高' : '最低'}的 3{' '}
+          {itemLabel === '阶段' ? '个' : '项'}
+          {itemLabel}
         </span>
         <span className="text-right">综合体验评分</span>
       </div>
@@ -449,12 +467,12 @@ const RankingColumn: React.FC<{
                     </span>
                   </Tooltip>
                 ))}
-                <Tooltip title="查看全部指标得分">
+                <Tooltip title={`查看全部${itemLabel}得分`}>
                   <button
                     type="button"
-                    aria-label={`查看 ${repo.name} 全部指标得分`}
+                    aria-label={`查看 ${repo.name} 全部${itemLabel}得分`}
                     className="flex h-7 w-[22px] shrink-0 items-center justify-center rounded-md text-[var(--overview-slateLight)] transition-colors hover:bg-[var(--overview-blueSoft)] hover:text-[var(--overview-blue)]"
-                    onClick={() => onOpenMetrics(repo)}
+                    onClick={() => onOpenScores(repo)}
                   >
                     <DownOutlined className="text-[11px]" />
                   </button>
@@ -481,15 +499,16 @@ const RankingColumn: React.FC<{
   );
 };
 
-const RepoRankings: React.FC<{ repos: OverviewScoreCardRepo[] }> = ({
-  repos,
-}) => {
+const RepoRankings: React.FC<{
+  repos: OverviewScoreCardRepo[];
+  itemLabel: ScoreItemLabel;
+}> = ({ repos, itemLabel }) => {
   const scoreColor = useScoreColor();
-  const [metricRepo, setMetricRepo] =
+  const [selectedRepo, setSelectedRepo] =
     React.useState<OverviewScoreCardRepo | null>(null);
   type StageScore = OverviewScoreCardRepo['stageScores'][number];
   const columns: TableProps<StageScore>['columns'] = [
-    { title: '指标', dataIndex: 'label' },
+    { title: itemLabel, dataIndex: 'label' },
     {
       title: '得分',
       dataIndex: 'score',
@@ -529,29 +548,34 @@ const RepoRankings: React.FC<{ repos: OverviewScoreCardRepo[] }> = ({
         title="综合体验评分 TOP5 仓库"
         repos={sorted.slice(0, 5)}
         direction="top"
-        onOpenMetrics={setMetricRepo}
+        itemLabel={itemLabel}
+        onOpenScores={setSelectedRepo}
       />
       <div className="ranking-second-column min-w-0">
         <RankingColumn
           title="综合体验评分 BOTTOM5 仓库"
           repos={sorted.slice(-5).reverse()}
           direction="bottom"
-          onOpenMetrics={setMetricRepo}
+          itemLabel={itemLabel}
+          onOpenScores={setSelectedRepo}
         />
       </div>
       <Modal
-        open={!!metricRepo}
-        title={`${metricRepo?.name ?? ''} · 全部指标得分`}
+        open={!!selectedRepo}
+        title={`${selectedRepo?.name ?? ''} · 全部${itemLabel}得分`}
         width={680}
         footer={null}
         destroyOnHidden
-        onCancel={() => setMetricRepo(null)}
+        onCancel={() => setSelectedRepo(null)}
       >
         <Table<StageScore>
           rowKey="key"
           className="overview-ant-table"
           columns={columns}
-          dataSource={metricRepo?.stageScores ?? []}
+          dataSource={selectedRepo?.stageScores ?? []}
+          locale={
+            itemLabel === '阶段' ? { emptyText: '暂无阶段评分' } : undefined
+          }
           pagination={false}
         />
       </Modal>
@@ -588,6 +612,7 @@ const OverviewScoreInsights: React.FC<Props> = ({
   overallScore,
   isLoading = false,
   scoreBands = ONBOARDING_SCORE_BANDS,
+  itemLabel = '指标',
 }) => {
   if (isLoading) {
     return (
@@ -603,8 +628,12 @@ const OverviewScoreInsights: React.FC<Props> = ({
   return (
     <ScoreBandsContext.Provider value={scoreBands}>
       <div className="grid gap-4">
-        <ScoreDistribution repos={repos} overallScore={overallScore} />
-        <RepoRankings repos={repos} />
+        <ScoreDistribution
+          repos={repos}
+          overallScore={overallScore}
+          itemLabel={itemLabel}
+        />
+        <RepoRankings repos={repos} itemLabel={itemLabel} />
       </div>
     </ScoreBandsContext.Provider>
   );

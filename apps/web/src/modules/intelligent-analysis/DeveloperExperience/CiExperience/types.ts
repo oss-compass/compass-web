@@ -48,21 +48,21 @@ export type CiRuleReference = {
 };
 
 export type CiRun = CiRuleReference & {
-  n: number;
+  n: number | null;
   id: string;
-  pr: string;
-  t: string;
-  stage: string;
-  job: string;
-  msg: string;
+  pr: string | null;
+  t: string | null;
+  stage: string | null;
+  job: string | null;
+  msg: string | null;
 };
 
 /** 问题影响面 */
 export type CiProblemImpact = {
-  runs: number;
-  prs: number;
-  streak_days: number;
-  window_total: number;
+  runs: number | null;
+  prs: number | null;
+  streak_days?: number;
+  window_total?: number;
   wasted_min?: number;
   cross?: string[];
 };
@@ -79,7 +79,17 @@ export type CiProblemRoot = {
 
 export type CiProblemEvidence =
   | string
-  | { text: string; step?: string | null; line?: number | string | null };
+  | {
+      text: string;
+      run_id?: string;
+      step?: string | null;
+      line?: number | string | null;
+    };
+
+export type CiRecommendation = {
+  action: string;
+  executor?: string;
+};
 
 /** 单个问题卡 */
 export type CiProblem = CiRuleReference & {
@@ -104,6 +114,7 @@ export type CiProblem = CiRuleReference & {
   runs: CiRun[];
   dimkey: CiDimKey;
   root: CiProblemRoot;
+  recommendations?: CiRecommendation[];
 };
 
 /** 指标表行（对象行）：cur=当日值；base=前 7 日中位；seg=旅程段；score 非空表示入分指标；dict=附录字典键 */
@@ -335,8 +346,8 @@ export type CiJourneyTrend = {
 /** 旅程段三宫格统计项 */
 export type CiJourneyStat = { label: string; v: number };
 
-/** 旅程段内问题卡（= 通用问题卡 + 归属段名） */
-export type CiJourneyProblem = CiProblem & { seg: string };
+/** 旅程问题沿用日报问题契约；跨段问题的 seg 可为空。 */
+export type CiJourneyProblem = CiProblem;
 
 /** 全景图外部跳转请求（报告概览问题行点击 → 定位旅程段内同一问题） */
 export type CiJourneyFocus = {
@@ -353,7 +364,7 @@ export type CiJourneyStage = {
   description?: string;
   /** 段名（触发确认 / 构建准备 / …），同时用作段唯一标识 */
   seg: string;
-  /** 段综合分（段内各有效维度等权均值；「仓级」回退格不参与；当日无有效维度时为 null=本次未评估） */
+  /** 后端发布的阶段得分，null 表示未评估。 */
   segscore: number | null;
   /** 是否与相邻段并行执行（如静态检查与编译同在 compile 时间窗内并行） */
   parallel?: boolean;
@@ -380,6 +391,7 @@ export type CiJourneyScoreDim = {
 /** 当日报告概览得分（权威口径，直接取自设计稿源数据 board.scores） */
 export type CiJourneyScores = {
   caliber: string;
+  scoring_version?: string;
   dims: Record<CiDimKey, CiJourneyScoreDim>;
   total: number | null;
   grade: string | null;

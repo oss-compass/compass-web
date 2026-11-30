@@ -1,3 +1,4 @@
+import { SeverityBadge } from '../../OverviewDashboard/Badges';
 import React from 'react';
 import { useRouter } from 'next/router';
 import DatePicker from '@common/components/DatePicker';
@@ -40,7 +41,6 @@ import {
   formatStatusTime,
   getActionReasonText,
   getDatePickerValue,
-  getPainLevelStyle,
   getRetestVersionOptions,
   getVersionLabelByFileKey,
   isNonProjectSeverity,
@@ -582,26 +582,16 @@ export const ToBeConfirmedFormItems: React.FC<{
     >
       <Radio.Group className="w-full">
         <Space direction="vertical" className="w-full">
-          {SEVERITY_OPTIONS.map((item) => {
-            const style = getPainLevelStyle(item.value);
-            return (
-              <Radio key={item.value} value={item.value} className="w-full">
-                <span className="flex items-start gap-2">
-                  <span
-                    className={`inline-flex flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${style.bg} ${style.text} ${style.border}`}
-                  >
-                    <span
-                      className={`inline-block h-1.5 w-1.5 rounded-full ${style.dot}`}
-                    />
-                    {formatSeverityLabel(item.value)}
-                  </span>
-                  <span className="min-w-0 flex-1 whitespace-normal break-words text-xs text-slate-500">
-                    {item.value === 'P4_TRIVIAL' ? '' : item.description}
-                  </span>
+          {SEVERITY_OPTIONS.map((item) => (
+            <Radio key={item.value} value={item.value} className="w-full">
+              <span className="flex items-start gap-2">
+                <SeverityBadge severity={item.value} />
+                <span className="min-w-0 flex-1 whitespace-normal break-words text-xs text-slate-500">
+                  {item.value === 'P4_TRIVIAL' ? '' : item.description}
                 </span>
-              </Radio>
-            );
-          })}
+              </span>
+            </Radio>
+          ))}
         </Space>
       </Radio.Group>
     </Form.Item>

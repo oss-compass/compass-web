@@ -2,6 +2,7 @@ import React from 'react';
 import dynamic from 'next/dynamic';
 import DeferredReportSection from '../../../components/DeferredReportSection';
 import { OverviewSectionPlaceholder } from '../../../../UserJourney/OverviewDashboard/OverviewLoadingState';
+import ExperienceScoreRuleQASection from '../../../../UserJourney/OverviewDashboard/ExperienceScoreRuleQASection';
 import { useRouter } from 'next/router';
 import { Alert, Button, Skeleton, Tooltip, Typography } from 'antd';
 import type { CiRepoKey } from '../../types';
@@ -16,6 +17,8 @@ import {
 } from './communityMetrics';
 import CiScoreInsights from './CiScoreInsights';
 import { REPAIR_RATE_NOTE } from './statusPresentation';
+import { CiScoreRulePanel, CiScoreRuleTrigger } from '../CiScoreRules';
+import { CI_SCORING_VERSION, ciScoringVersionLabel } from '../../scoreVersion';
 
 const CiTrendModal = dynamic(() => import('./CiTrendModal'));
 const CiRepoProgressSection = dynamic(() => import('./CiRepoProgressSection'), {
@@ -48,17 +51,22 @@ const CiOverview: React.FC<CiOverviewProps> = ({
   headerAction,
 }) => {
   const router = useRouter();
+  const captureMode = ['1', 'true'].includes(
+    String(router.query.captureMode ?? '')
+  );
   const eagerSections =
-    ['1', 'true'].includes(String(router.query.captureMode ?? '')) ||
+    captureMode ||
     ['1', 'true'].includes(String(router.query.expandAllTeams ?? ''));
+  const [scoringVersion, setScoringVersion] = React.useState<string>();
   const m = React.useMemo(
     () =>
       computeCommunityOverview(
         data,
         journeys,
-        painError ? undefined : painData
+        painError ? undefined : painData,
+        scoringVersion
       ),
-    [data, journeys, painData, painError]
+    [data, journeys, painData, painError, scoringVersion]
   );
   const [trendModal, setTrendModal] = React.useState<CiTrendItem | null>(null);
   const trackingReady =
@@ -95,7 +103,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
           <div className="overview-bottom-row ci-score-cards">
             {m.kpis.map((kpi) => (
               <div key={kpi.label} className="bottom-metric">
-                <div className="bm-label">
+                <div className="bm-label inline-flex items-center justify-center gap-1">
                   <Tooltip
                     title={
                       kpi.label === '闭环率' ? REPAIR_RATE_NOTE : undefined
@@ -103,6 +111,12 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                   >
                     <span>{kpi.label}</span>
                   </Tooltip>
+                  {kpi.label === '综合体验评分' ? (
+                    <CiScoreRuleTrigger
+                      version={m.scoringVersion}
+                      scope="overview"
+                    />
+                  ) : null}
                 </div>
                 <div className="bm-value">
                   <span className="bm-value-main">{kpi.value}</span>
@@ -129,6 +143,31 @@ const CiOverview: React.FC<CiOverviewProps> = ({
               </div>
             ))}
           </div>
+          {m.scoringVersions.length > 1 ? (
+            <div className="flex justify-end gap-2 text-sm text-slate-600">
+              <label
+                htmlFor="ci-overview-scoring-version"
+                className="self-center"
+              >
+                评分口径
+              </label>
+              <select
+                id="ci-overview-scoring-version"
+                value={m.scoringVersion}
+                onChange={(event) => {
+                  setScoringVersion(event.target.value);
+                  setTrendModal(null);
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-2 py-1"
+              >
+                {m.scoringVersions.map((version) => (
+                  <option key={version} value={version}>
+                    {ciScoringVersionLabel(version)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <CiScoreInsights
             repos={m.repos}
             overallScore={m.overallScore}
@@ -203,6 +242,16 @@ const CiOverview: React.FC<CiOverviewProps> = ({
             />
           )}
         </>
+      )}
+      {!captureMode && (
+        <ExperienceScoreRuleQASection>
+          <CiScoreRulePanel
+            version={
+              m.scoringVersions.length ? m.scoringVersion : CI_SCORING_VERSION
+            }
+            scope="overview"
+          />
+        </ExperienceScoreRuleQASection>
       )}
       <style jsx global>{`
         .ci-community-overview .ci-score-cards {

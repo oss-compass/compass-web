@@ -10,11 +10,12 @@ const ExperienceScoreRulePanel = dynamic(
 type ExperienceScoreRulePopoverTriggerProps = {
   className?: string;
   iconClassName?: string;
+  children?: React.ReactNode;
 };
 
 const ExperienceScoreRulePopoverTrigger: React.FC<
   ExperienceScoreRulePopoverTriggerProps
-> = ({ className, iconClassName }) => {
+> = ({ className, iconClassName, children }) => {
   const [open, setOpen] = useState(false);
 
   return (
@@ -51,7 +52,7 @@ const ExperienceScoreRulePopoverTrigger: React.FC<
         centered
       >
         <div className="max-h-[70vh] overflow-auto pr-1">
-          {open && <ExperienceScoreRulePanel />}
+          {open && (children ?? <ExperienceScoreRulePanel />)}
         </div>
       </Modal>
     </>

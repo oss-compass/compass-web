@@ -1,5 +1,11 @@
 import { compassApiFetch } from '../../UserJourney/rawData/apiClient';
-import type { CiBoard, CiJourney, CiRepoData, CiRepoKey } from './types';
+import type {
+  CiBoard,
+  CiJourney,
+  CiJourneyStage,
+  CiRepoData,
+  CiRepoKey,
+} from './types';
 import type { CiReportContext } from './reportContext';
 import { validateCiPainOverview, type CiPainOverview } from './overviewApi';
 
@@ -57,8 +63,11 @@ export type CiOverviewJourney = Pick<
     {
       scores: {
         total: number | null;
+        caliber?: string | null;
+        scoring_version?: string | null;
         dims?: CiJourney['boards'][string]['scores']['dims'];
       } | null;
+      stages?: Array<Pick<CiJourneyStage, 'seg' | 'segscore' | 'description'>>;
     }
   >;
 };
@@ -169,6 +178,10 @@ export const fetchCiDatasets = async (
         !dataset.boards?.[dataset.days[dataset.days.length - 1]])
     )
       throw new Error(`CI 仓库 ${repo} 缺少总览评分数据`);
+    const stages =
+      journey.boards[dataset.days[dataset.days.length - 1]]?.stages;
+    if (stages !== undefined && !Array.isArray(stages))
+      throw new Error(`CI 仓库 ${repo} 阶段评分格式异常`);
   }
   if (response.pain_overview) validateCiPainOverview(response.pain_overview);
   return response;

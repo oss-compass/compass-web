@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
-import { Button, Modal, Table, Tag, Typography } from 'antd';
-import { getIssuePriorityLabel } from '../../../IssueContribution/components/IssueOverview/IssuePriorityTag';
+import { Button, Modal, Table, Typography } from 'antd';
+import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
 import type { CiCommonIssue, CiCommonIssueSnapshot } from '../../overviewApi';
 import type { CiReportHref } from './CiIssueTable';
 import CiCommonIssueList from './CiCommonIssueList';
@@ -10,8 +10,6 @@ import { OverviewSectionPlaceholder } from '../../../../UserJourney/OverviewDash
 
 type Observation = { day: string; issue: CiCommonIssue };
 type IssueRepository = CiCommonIssue['repositories'][number];
-
-const priorityColor = { P0: 'red', P1: 'orange', P2: 'blue' };
 
 const IssueEvidence: React.FC<{ cards: IssueRepository['cards'] }> = ({
   cards,
@@ -150,12 +148,7 @@ const CiCommonIssueProgress: React.FC<{
                 className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,20rem)] content-center items-center gap-x-5 gap-y-1.5 rounded-lg border border-slate-200 bg-slate-50/40 px-4 py-2.5 md:px-3 lg:grid-cols-1"
               >
                 <div className="flex min-w-0 items-start gap-2">
-                  <Tag
-                    className="!mr-0 shrink-0"
-                    color={priorityColor[priority]}
-                  >
-                    {getIssuePriorityLabel(priority)}
-                  </Tag>
+                  <SeverityBadge severity={priority} />
                   <div className="min-w-0">
                     <button
                       type="button"
@@ -204,9 +197,7 @@ const CiCommonIssueProgress: React.FC<{
           <div className="pt-2 text-sm text-slate-700">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <Tag className="!mr-0" color={priorityColor[issue.priority]}>
-                  {issue.priority}
-                </Tag>
+                <SeverityBadge severity={issue.priority} />
                 {issue.responsibility && (
                   <span className="text-[var(--overview-slate)]">
                     责任归类{' '}

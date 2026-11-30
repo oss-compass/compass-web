@@ -58,6 +58,88 @@ it('shares the distribution, top and bottom cards, sorts real scores and retains
   ).toHaveAttribute('href', '/ci?repo=zero');
 });
 
+it('uses the same scores for stage distribution and the highest and lowest three stages', () => {
+  const scoredRepo = repo('runtime', 80);
+  scoredRepo.reportUrl = '/ci?repo=runtime&day=2026-11-03';
+  scoredRepo.stageScores = [
+    { key: 'setup', label: '环境准备', score: 75 },
+    { key: 'build', label: '编译', score: 0, groupOrder: 3 },
+    { key: 'lint', label: '静态检查', score: 95 },
+    { key: 'test', label: '测试', score: 40 },
+    { key: 'missing', label: '未评分阶段', score: null },
+  ];
+  render(
+    <OverviewScoreInsights
+      repos={[scoredRepo]}
+      overallScore={80}
+      itemLabel="阶段"
+      scoreBands={OVERVIEW_SCORE_BANDS}
+    />
+  );
+  const distribution = screen.getByRole('region', { name: '综合体验评分分布' });
+  fireEvent.click(within(distribution).getByRole('tab', { name: '阶段' }));
+  expect(
+    within(distribution).queryByText('未评分阶段')
+  ).not.toBeInTheDocument();
+  const top = within(
+    screen.getByRole('region', { name: '综合体验评分 TOP5 仓库' })
+  );
+  const bottom = within(
+    screen.getByRole('region', { name: '综合体验评分 BOTTOM5 仓库' })
+  );
+  const stageNames = /^(环境准备|编译|静态检查|测试|未评分阶段)$/;
+  expect(top.getByText('得分最高的 3 个阶段')).toBeVisible();
+  expect(bottom.getByText('得分最低的 3 个阶段')).toBeVisible();
+  expect(top.getAllByText(stageNames).map((node) => node.textContent)).toEqual([
+    '静态检查',
+    '环境准备',
+    '测试',
+  ]);
+  expect(
+    bottom.getAllByText(stageNames).map((node) => node.textContent)
+  ).toEqual(['编译', '测试', '环境准备']);
+  expect(bottom.getByText('0.0')).toBeVisible();
+  fireEvent.click(within(distribution).getByTitle('编译 · 0–59：1 个仓库'));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(
+    dialog.getByRole('columnheader', { name: '阶段分' })
+  ).toBeInTheDocument();
+  expect(dialog.getByRole('link', { name: 'runtime' })).toHaveAttribute(
+    'href',
+    '/ci?repo=runtime&day=2026-11-03'
+  );
+});
+
+it.each(['TOP5', 'BOTTOM5'])('opens all stage scores from %s', (ranking) => {
+  const scoredRepo = repo('runtime', 80);
+  scoredRepo.stageScores = [
+    { key: 'lint', label: '静态检查', score: 95 },
+    { key: 'setup', label: '环境准备', score: 75 },
+    { key: 'test', label: '测试', score: 40 },
+    { key: 'build', label: '编译', score: 0 },
+  ];
+  render(
+    <OverviewScoreInsights
+      repos={[scoredRepo]}
+      overallScore={80}
+      itemLabel="阶段"
+    />
+  );
+  const card = within(
+    screen.getByRole('region', { name: `综合体验评分 ${ranking} 仓库` })
+  );
+  fireEvent.click(
+    card.getByRole('button', { name: '查看 runtime 全部阶段得分' })
+  );
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText('runtime · 全部阶段得分')).toBeInTheDocument();
+  expect(
+    dialog.getByRole('columnheader', { name: '阶段' })
+  ).toBeInTheDocument();
+  expect(dialog.getByText('静态检查')).toBeInTheDocument();
+  expect(dialog.getByText('0.0')).toBeInTheDocument();
+});
+
 it('opens backend metric scores from rankings without generating placeholder metrics', () => {
   render(
     <OverviewScoreInsights

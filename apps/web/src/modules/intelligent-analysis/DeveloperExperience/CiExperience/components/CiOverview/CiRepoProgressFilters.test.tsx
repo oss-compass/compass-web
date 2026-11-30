@@ -46,6 +46,7 @@ const repos: CiRepoSummary[] = rows.map(({ repo, slug }) => ({
   latestDay: '',
   scoreOverall: 80,
   scoreHistory: [],
+  stageScores: [],
   scoreMetrics: [],
 }));
 

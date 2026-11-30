@@ -1,3 +1,4 @@
+import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
 import {
   DownOutlined,
   HistoryOutlined,
@@ -27,7 +28,11 @@ import {
   type InputRef,
 } from 'antd';
 import type { CiDimKey, CiPri, CiProblem, CiRepoKey } from '../../types';
-import { DIM_NAME, formatProblemEvidence } from '../../helpers';
+import {
+  DIM_NAME,
+  formatProblemEvidence,
+  getProblemRecommendations,
+} from '../../helpers';
 import PainHandlingPanel, { OperatorField } from './PainHandlingPanel';
 import RunReviewTable, { usePainRunReviews } from './RunReviewTable';
 import ResponsiblePartyField from './ResponsiblePartyField';
@@ -186,6 +191,7 @@ const PainInformation: React.FC<{
   responsiblePartyField: React.ReactNode;
 }> = ({ problem, scope, responsiblePartyField }) => {
   const headingId = useId();
+  const recommendations = getProblemRecommendations(problem);
   return (
     <section
       aria-labelledby={headingId}
@@ -206,7 +212,7 @@ const PainInformation: React.FC<{
       </div>
       {responsiblePartyField}
       <details
-        open={problem.runs.length === 0}
+        open={!problem.runs?.length}
         className="mt-2.5 rounded-lg border border-rose-100 bg-white/70 px-3 py-1.5 text-sm leading-6"
       >
         <summary className="cursor-pointer rounded font-medium text-slate-700">
@@ -225,7 +231,19 @@ const PainInformation: React.FC<{
             </ul>
           ) : null}
           {problem.root.guess ? <p>未确认推测：{problem.root.guess}</p> : null}
-          {problem.root.action ? <p>建议：{problem.root.action}</p> : null}
+          {recommendations.length ? (
+            <div>
+              <p>建议</p>
+              <ol className="list-decimal space-y-1 pl-5">
+                {recommendations.map(({ action, executor }, index) => (
+                  <li key={index}>
+                    {action}
+                    {executor ? ` · 执行方：${executor}` : ''}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
         </div>
       </details>
     </section>
@@ -438,7 +456,9 @@ export const CiPainTrackingProvider: React.FC<{
               {visibleProblems.length} 项
             </span>
             {activeDimension ? <Tag>{DIM_NAME[activeDimension]}</Tag> : null}
-            {activePriority ? <Tag>{activePriority}</Tag> : null}
+            {activePriority ? (
+              <SeverityBadge severity={activePriority} />
+            ) : null}
             {activeDimension || activePriority || filter !== 'all' ? (
               <button
                 type="button"
@@ -518,9 +538,7 @@ export const CiPainTrackingProvider: React.FC<{
               dataIndex: 'pri',
               width: 100,
               sorter: (a, b) => a.pri.localeCompare(b.pri),
-              render: (value: string) => (
-                <Tag color={value === 'P0' ? 'red' : 'orange'}>{value}</Tag>
-              ),
+              render: (value: string) => <SeverityBadge severity={value} />,
             },
             {
               title: '问题',

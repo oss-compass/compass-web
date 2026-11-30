@@ -1,26 +1,36 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Typography } from 'antd';
 import { RightOutlined } from '@ant-design/icons';
-import ExperienceScoreRulePanel from '../components/ExperienceScoreRulePanel';
+import dynamic from 'next/dynamic';
 
 const { Title } = Typography;
+const ExperienceScoreRulePanel = dynamic(
+  () => import('../components/ExperienceScoreRulePanel')
+);
 
-const ExperienceScoreRuleQASection: React.FC = () => {
+const ExperienceScoreRuleQASection: React.FC<React.PropsWithChildren> = ({
+  children,
+}) => {
   const [expanded, setExpanded] = useState(false);
+  const titleId = useId();
 
   return (
     <>
-      <Title level={4} className="oj-section-title">
+      <Title id={titleId} level={4} className="oj-section-title">
         QA
       </Title>
-      <div className="section-card oj-qa-section">
+      <section className="section-card oj-qa-section" aria-labelledby={titleId}>
         <div
           className="oj-qa-question-row"
           onClick={() => setExpanded((v) => !v)}
           role="button"
           tabIndex={0}
+          aria-expanded={expanded}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') setExpanded((v) => !v);
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setExpanded((v) => !v);
+            }
           }}
         >
           <RightOutlined
@@ -36,11 +46,11 @@ const ExperienceScoreRuleQASection: React.FC = () => {
               <span className="oj-qa-a-label">A</span>
             </div>
             <div className="oj-qa-answer-body">
-              <ExperienceScoreRulePanel />
+              {children ?? <ExperienceScoreRulePanel />}
             </div>
           </div>
         )}
-      </div>
+      </section>
     </>
   );
 };

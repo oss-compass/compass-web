@@ -1,7 +1,7 @@
 import React from 'react';
 import { Segmented, Table, Tooltip, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import IssuePriorityTag from '../../../IssueContribution/components/IssueOverview/IssuePriorityTag';
+import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
 import dynamic from 'next/dynamic';
 import type { CiReportHref } from './CiIssueTable';
 import type { CiTopIssue } from './communityMetrics';
@@ -84,7 +84,7 @@ const CiFrequentPainSection: React.FC<{
       title: '优先级',
       dataIndex: 'priority',
       width: '10%',
-      render: (priority: string) => <IssuePriorityTag priority={priority} />,
+      render: (priority: string) => <SeverityBadge severity={priority} />,
     },
     {
       title: '责任方',

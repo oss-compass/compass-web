@@ -1,19 +1,48 @@
 import type {
   CiBoard,
   CiDimKey,
-  CiPri,
+  CiProblem,
   CiProblemEvidence,
   CiRepoData,
   CiRepoKey,
   CiRootStatus,
+  CiRun,
   CiStatus,
   CiVal,
 } from './types';
+
+export const isCiScore = (score: unknown): score is number =>
+  typeof score === 'number' &&
+  Number.isFinite(score) &&
+  score >= 0 &&
+  score <= 100;
+
+export const CI_STAGE_ORDER = [
+  '触发确认',
+  '构建准备',
+  '静态检查',
+  '编译',
+  '单元测试',
+  '系统测试',
+  '真机验证',
+  '结果反馈',
+  '修复重试',
+];
+
+export const getProblemRecommendations = (problem: CiProblem) => {
+  if (Array.isArray(problem.recommendations))
+    return problem.recommendations.filter(
+      (item) => typeof item?.action === 'string' && item.action.trim()
+    );
+  const action = problem.root?.action?.trim();
+  return action ? [{ action, executor: problem.root.dest?.trim() }] : [];
+};
 
 export const formatProblemEvidence = (evidence: CiProblemEvidence): string => {
   if (typeof evidence === 'string') return evidence;
 
   const location = [
+    evidence.run_id ? `Run ${evidence.run_id}` : '',
     evidence.step?.trim(),
     evidence.line != null && evidence.line !== '' ? `L${evidence.line}` : '',
   ]
@@ -40,15 +69,21 @@ export const parseRepoKey = (
 
 export const repoKeyToQuery = (repo: CiRepoKey) => repo;
 
+export const formatRunLabel = ({ n, id }: Pick<CiRun, 'n' | 'id'>) =>
+  n != null ? `#${n}` : id || '—';
+
 /** 证据链接以 API 仓库 URL 为基础；来源缺失时不构造猜测地址。 */
-export const runURL = (repositoryUrl: string | undefined, id: string) =>
-  repositoryUrl
+export const runURL = (repositoryUrl: string | undefined, id: string | null) =>
+  repositoryUrl && id && !['-', '—'].includes(id) && /^[^/\s?#]+$/.test(id)
     ? `${repositoryUrl.replace(/\/$/, '')}/actions/runs/${encodeURIComponent(
         id
       )}`
     : undefined;
-export const prURL = (repositoryUrl: string | undefined, n: string | number) =>
-  repositoryUrl
+export const prURL = (
+  repositoryUrl: string | undefined,
+  n: string | number | null
+) =>
+  repositoryUrl && n != null && /^[1-9][0-9]*$/.test(String(n))
     ? `${repositoryUrl.replace(/\/$/, '')}/merge_requests/${encodeURIComponent(
         n
       )}`
@@ -110,13 +145,6 @@ export const statusWordClass: Record<CiStatus, string> = {
   red: 'text-rose-600',
   yellow: 'text-amber-600',
   green: 'text-emerald-600',
-};
-
-/** 优先级徽章（社区痛点软色，无彩色边框装饰） */
-export const priBadgeClass: Record<CiPri, string> = {
-  P0: 'border border-rose-200 bg-rose-50 text-rose-700',
-  P1: 'border border-amber-200 bg-amber-50 text-amber-700',
-  P2: 'border border-slate-200 bg-slate-50 text-slate-600',
 };
 
 /** 根因状态徽章色 */

@@ -2,7 +2,15 @@ import type { CiRepoKey } from '../../types';
 import type { CiOverviewDataset, CiOverviewJourney } from '../../api';
 import type { CiPainIssue, CiPainOverview } from '../../overviewApi';
 import type { TrackingStatus } from '../PainTracking/model';
-import { delta, DIM_KEYS, DIM_NAME, type CiDelta } from '../../helpers';
+import { CI_SCORING_VERSION, LEGACY_SCORING_VERSION } from '../../scoreVersion';
+import {
+  CI_STAGE_ORDER,
+  delta,
+  DIM_KEYS,
+  DIM_NAME,
+  isCiScore,
+  type CiDelta,
+} from '../../helpers';
 
 export type CiRepoSummary = {
   repo: CiRepoKey;
@@ -12,6 +20,13 @@ export type CiRepoSummary = {
   latestDay: string;
   scoreOverall: number | null;
   scoreHistory: Array<{ date: string; score: number | null }>;
+  stageScores: Array<{
+    key: string;
+    label: string;
+    score: number;
+    description?: string;
+    groupOrder: number;
+  }>;
   scoreMetrics: Array<{
     key: string;
     label: string;
@@ -99,21 +114,71 @@ export const painReportsMatch = (
 export const computeCommunityOverview = (
   data: Record<CiRepoKey, CiOverviewDataset>,
   journeys: Partial<Record<CiRepoKey, CiOverviewJourney>>,
-  pain?: CiPainOverview
+  pain?: CiPainOverview,
+  requestedVersion?: string
 ) => {
+  const scoreVersions = new Set<string>();
+  const scoreVersionOf = (repo: CiRepoKey, day: string) => {
+    const scores = journeys[repo]?.boards[day]?.scores;
+    return scores?.scoring_version || scores?.caliber || LEGACY_SCORING_VERSION;
+  };
+  for (const [repo, dataset] of Object.entries(data)) {
+    for (const day of dataset.days) {
+      const scores = journeys[repo]?.boards[day]?.scores;
+      if (scores?.scoring_version || isCiScore(scores?.total)) {
+        scoreVersions.add(scoreVersionOf(repo, day));
+      }
+    }
+  }
+  const versions = Array.from(scoreVersions).sort((a, b) => b.localeCompare(a));
+  const scoringVersion =
+    requestedVersion && scoreVersions.has(requestedVersion)
+      ? requestedVersion
+      : scoreVersions.has(CI_SCORING_VERSION)
+      ? CI_SCORING_VERSION
+      : versions[0] || LEGACY_SCORING_VERSION;
+  const readScore = (repo: CiRepoKey, day: string) => {
+    const total = journeys[repo]?.boards[day]?.scores?.total;
+    return scoreVersionOf(repo, day) === scoringVersion && isCiScore(total)
+      ? total
+      : null;
+  };
+
   const repos: CiRepoSummary[] = Object.entries(data).map(([repo, dataset]) => {
     const latestDay = dataset.days[dataset.days.length - 1] || '';
-    const scores = journeys[repo]?.boards[latestDay]?.scores;
+    const latestBoard = journeys[repo]?.boards[latestDay];
+    const scores = latestBoard?.scores;
+    const stages = new Map(
+      (scoreVersionOf(repo, latestDay) === scoringVersion
+        ? latestBoard?.stages ?? []
+        : []
+      )
+        .filter((stage) => typeof stage?.seg === 'string' && stage.seg.trim())
+        .map((stage) => [stage.seg, stage] as const)
+    );
     return {
       repo,
       slug: dataset.name,
       workflow: dataset.workflow,
       days: dataset.days,
       latestDay,
-      scoreOverall: journeys[repo]?.boards[latestDay]?.scores?.total ?? null,
+      scoreOverall: readScore(repo, latestDay),
+      stageScores: Array.from(stages.values()).flatMap((stage) => {
+        if (!isCiScore(stage.segscore)) return [];
+        const order = CI_STAGE_ORDER.indexOf(stage.seg);
+        return [
+          {
+            key: stage.seg,
+            label: stage.seg,
+            score: stage.segscore,
+            description: stage.description,
+            groupOrder: order < 0 ? CI_STAGE_ORDER.length : order,
+          },
+        ];
+      }),
       scoreHistory: dataset.days.map((date) => ({
         date,
-        score: journeys[repo]?.boards[date]?.scores?.total ?? null,
+        score: readScore(repo, date),
       })),
       scoreMetrics: Object.entries(scores?.dims ?? {}).flatMap(
         ([dimension, item]) => {
@@ -140,26 +205,24 @@ export const computeCommunityOverview = (
     .sort();
   const latestDay = datePool[datePool.length - 1] || '';
   const earliestDay = datePool[0] || '';
-  const readScore = (repo: CiRepoSummary, day: string) =>
-    journeys[repo.repo]?.boards[day]?.scores?.total ?? null;
   const overallScore = average(repos.map((repo) => repo.scoreOverall));
   // 每仓各取前一个观测日，避免拿整个历史首日作为“变化”。
   const comparable = repos.flatMap((repo) => {
     const current = repo.scoreOverall;
-    const previous = readScore(repo, repo.days[repo.days.length - 2]);
+    const previous = readScore(repo.repo, repo.days[repo.days.length - 2]);
     return current != null && previous != null ? [{ current, previous }] : [];
   });
   const trend: CiTrendItem = {
     title: '综合体验评分',
     meaning:
-      '截至各观测日，取各仓最近一个完整日报的非空评分均值。已有日报缺失的评分不补分；变化与各仓前一观测日比较。',
+      '截至各观测日，取各仓最近完整日报中同口径的有效评分均值。变化仅比较同一口径的相邻观测日。',
     values: days.map((day) =>
       average(
         repos.map((repo) => {
           const reportDay = [...repo.days]
             .reverse()
             .find((date) => date <= day);
-          return reportDay ? readScore(repo, reportDay) : null;
+          return reportDay ? readScore(repo.repo, reportDay) : null;
         })
       )
     ),
@@ -220,6 +283,8 @@ export const computeCommunityOverview = (
   return {
     hasData: days.length > 0,
     overallScore,
+    scoringVersion,
+    scoringVersions: versions,
     repos,
     kpis,
     days,

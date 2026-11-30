@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Input, Modal, Select } from 'antd';
 import type { OverviewPainPointRow } from '../rawData/apiClient';
 import { SEVERITY_CFG } from './constants';
+import { SeverityBadge } from './Badges';
 import type { Severity } from './types';
 
 type PainEditModalProps = {
@@ -68,6 +69,12 @@ const PainEditModal: React.FC<PainEditModalProps> = ({
           onChange={(value) =>
             setFormState((prev) => ({ ...prev, severity: value }))
           }
+          optionRender={(option) => (
+            <SeverityBadge severity={String(option.value)} />
+          )}
+          labelRender={({ value }) => (
+            <SeverityBadge severity={String(value)} />
+          )}
           options={Object.keys(SEVERITY_CFG).map((value) => ({
             value,
             label: SEVERITY_CFG[value as Severity].label,

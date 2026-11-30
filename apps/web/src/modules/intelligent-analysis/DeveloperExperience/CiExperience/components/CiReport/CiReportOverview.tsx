@@ -1,56 +1,42 @@
 import React, { useId, useState } from 'react';
-import { DownOutlined } from '@ant-design/icons';
-import type { CiDimKey, CiPri, CiProblem, CiJourney } from '../../types';
-import { DIM_NAME } from '../../helpers';
+import { DownOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import type { CiJourney } from '../../types';
+import { isCiScore } from '../../helpers';
 import type { CiReportContext } from '../../reportContext';
 import CiScoreDetails from '../CiScoreDetails';
-import CiMetricDetails, { type CiMetricDetailsBoard } from './CiMetricDetails';
-import { uniqueProblems } from '../PainTracking/model';
-import { useCiPainListNavigation } from '../PainTracking';
+import { CiScoreRuleTrigger } from '../CiScoreRules';
+import { LEGACY_SCORING_VERSION } from '../../scoreVersion';
+import CiMetricPopover from '../CiMetricPopover';
+import { ValText } from '../shared';
+import {
+  getCiOverviewMetrics,
+  type CiOverviewMetricBoard,
+} from './overviewMetrics';
 
 type CiReportOverviewProps = {
   journey: CiJourney;
   context?: CiReportContext;
   day: string;
-  board?: CiMetricDetailsBoard;
-  onProblemJump?: (problem: CiProblem) => void;
-  problems: CiProblem[];
-  activeDimension: CiDimKey | null;
-  activePriority: CiPri | null;
-  onFilterChange: (dimension: CiDimKey | null, priority: CiPri | null) => void;
+  metricBoard?: CiOverviewMetricBoard;
 };
 
-const DIMENSIONS: CiDimKey[] = [
-  'stability',
-  'efficiency',
-  'interaction',
-  'cost',
-];
-const PRIORITIES: CiPri[] = ['P0', 'P1', 'P2'];
-const PRIORITY_CLASS: Record<CiPri, string> = {
-  P0: 'bg-rose-50 text-rose-700 hover:bg-rose-100',
-  P1: 'bg-amber-50 text-amber-700 hover:bg-amber-100',
-  P2: 'bg-amber-50 text-amber-700 hover:bg-amber-100',
-};
 const CARD_CLASS =
-  'flex min-w-0 items-stretch justify-between gap-x-3 rounded-2xl border px-4 py-3 shadow-[0_12px_32px_rgba(15,23,42,0.05)] md:gap-x-2 md:px-3';
+  'flex min-w-0 items-stretch justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/90 px-4 py-3 shadow-[0_12px_32px_rgba(15,23,42,0.05)]';
 
-const ScoreValue: React.FC<{
-  score: number | null | undefined;
-  overall?: boolean;
-}> = ({ score, overall = false }) => (
+const OverviewValue: React.FC<{
+  value: number | null | undefined;
+  suffix: string;
+}> = ({ value, suffix }) => (
   <span className="mt-3 flex items-baseline gap-1.5">
     <span
       className={`font-semibold tabular-nums leading-none text-slate-900 ${
-        score == null ? 'text-base' : 'text-2xl'
+        value == null ? 'text-base' : 'text-2xl'
       }`}
     >
-      {score ?? '未评估'}
+      {value ?? '未评估'}
     </span>
-    {score != null ? (
-      <span className="text-sm font-medium text-slate-500">
-        {overall ? '/ 100' : '分'}
-      </span>
+    {value != null ? (
+      <span className="text-sm font-medium text-slate-500">{suffix}</span>
     ) : null}
   </span>
 );
@@ -59,204 +45,120 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
   journey,
   context,
   day,
-  board,
-  onProblemJump,
-  problems,
-  activeDimension,
-  activePriority,
-  onFilterChange,
+  metricBoard,
 }) => {
-  const scores = journey.boards[day]?.scores;
-  const totalPainCount = uniqueProblems(problems).length;
-  const showAllProblems = useCiPainListNavigation();
+  const board = journey.boards[day];
+  const scores = board?.scores;
+  const scoring = context?.scoring;
+  const publishedTotal = scoring ? scoring.total : scores?.total;
+  const total = isCiScore(publishedTotal) ? publishedTotal : null;
+  const grade = scoring ? scoring.grade : scores?.grade;
+  const metrics = getCiOverviewMetrics(metricBoard, context);
   const [scoreDetailsOpen, setScoreDetailsOpen] = useState(false);
   const detailsId = useId();
-  const expanded = scoreDetailsOpen ? 'overall' : activeDimension;
-  const selectDimension = (
-    dimension: CiDimKey | null,
-    priority: CiPri | null
-  ) => {
-    setScoreDetailsOpen(false);
-    onFilterChange(dimension, priority);
-  };
-  const closeDetails = () => {
-    setScoreDetailsOpen(false);
-    onFilterChange(null, null);
-  };
 
   return (
     <section aria-label="报告概览">
       <h2 className="mb-3 text-base font-semibold text-slate-800">报告概览</h2>
-      <div className="grid grid-cols-5 gap-4 md:grid-cols-2 md:gap-3 xl:grid-cols-3">
+      <div className=">lg:grid-cols-4 grid grid-cols-2 gap-3 sm:grid-cols-1">
         <div
-          className={`${CARD_CLASS} md:col-span-2 ${
-            expanded === 'overall'
-              ? 'border-blue-300 bg-blue-50/50'
-              : 'border-slate-200/80 bg-white/90'
+          className={`${CARD_CLASS} ${
+            scoreDetailsOpen ? 'ring-1 ring-blue-300' : ''
           }`}
         >
           <button
             type="button"
-            aria-label={`综合体验评分，${scores?.total ?? '未评估'}${
-              scores?.total != null ? '分' : ''
-            }，痛点总数 ${totalPainCount}，查看评分说明`}
-            aria-expanded={expanded === 'overall'}
+            aria-label={`综合体验评分，${total ?? '未评估'}${
+              total != null ? '分' : ''
+            }，查看评分说明`}
+            aria-expanded={scoreDetailsOpen}
             aria-controls={detailsId}
-            onClick={() => {
-              setScoreDetailsOpen((open) => !open);
-              onFilterChange(null, null);
-            }}
+            onClick={() => setScoreDetailsOpen((open) => !open)}
             className="flex min-w-0 flex-1 flex-col justify-center rounded text-left focus-visible:outline-blue-600"
           >
             <span className="flex items-center gap-1.5 text-sm font-medium text-slate-500">
-              综合体验评分{' '}
+              综合体验评分
               <DownOutlined
                 aria-hidden
                 className={`text-xs text-slate-400 transition-transform ${
-                  expanded === 'overall' ? 'rotate-180' : ''
+                  scoreDetailsOpen ? 'rotate-180' : ''
                 }`}
               />
             </span>
-            <ScoreValue score={scores?.total} overall />
+            <OverviewValue value={total} suffix="/ 100" />
           </button>
-          <span className="flex shrink-0 flex-col justify-center gap-1">
-            <button
-              type="button"
-              aria-label={`本报告痛点总数：${totalPainCount}`}
-              aria-controls="ci-report-problems"
-              title="点击查看本报告全部痛点，包含跨段/未映射项"
-              onClick={() => {
-                setScoreDetailsOpen(false);
-                onFilterChange(null, null);
-                showAllProblems?.();
-              }}
-              className={`inline-flex items-center justify-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-blue-600 ${
-                totalPainCount
-                  ? 'bg-violet-50 text-violet-700 hover:bg-violet-100'
-                  : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-              }`}
-            >
-              <span>痛点总数</span>
-              <span>·</span>
-              <span>{totalPainCount}</span>
-            </button>
-          </span>
+          <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+            <CiScoreRuleTrigger
+              version={
+                scoring?.version ||
+                scores?.scoring_version ||
+                context?.caliber ||
+                scores?.caliber ||
+                LEGACY_SCORING_VERSION
+              }
+              scope="report"
+              legacyRules={context?.rules}
+            />
+            {total != null && grade ? (
+              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                {grade} 级
+              </span>
+            ) : null}
+          </div>
         </div>
-        {DIMENSIONS.map((dimension) => {
-          const score = scores?.dims[dimension]?.score;
-          const active = activeDimension === dimension;
-          const priorities = PRIORITIES.map((priority) => ({
-            priority,
-            count: problems.filter(
-              (problem) =>
-                problem.dimkey === dimension && problem.pri === priority
-            ).length,
-          })).filter(({ count }) => count > 0);
-          return (
+
+        {metrics.map(({ name, value }) => (
+          <CiMetricPopover key={name} label={name}>
             <div
-              key={dimension}
-              className={`${CARD_CLASS} ${
-                active
-                  ? 'border-blue-300 bg-blue-50/50'
-                  : 'border-slate-200/80 bg-white/90'
-              }`}
+              role="group"
+              aria-label={name}
+              tabIndex={0}
+              className={`${CARD_CLASS} cursor-help hover:border-sky-300 focus-visible:outline-blue-600`}
             >
-              <button
-                type="button"
-                aria-label={`${DIM_NAME[dimension]}，${score ?? '未评估'}${
-                  score != null ? '分' : ''
-                }`}
-                aria-pressed={active && activePriority === null}
-                aria-expanded={active}
-                aria-controls={detailsId}
-                onClick={() => selectDimension(active ? null : dimension, null)}
-                className="flex min-w-0 flex-1 flex-col justify-center rounded text-left focus-visible:outline-blue-600"
-              >
+              <div className="flex min-w-0 flex-col justify-center">
                 <span className="text-sm font-medium text-slate-500">
-                  {DIM_NAME[dimension]}
-                  <DownOutlined
-                    aria-hidden
-                    className={`ml-1 text-[10px] text-slate-400 transition-transform ${
-                      active ? 'rotate-180' : ''
-                    }`}
-                  />
+                  {name}
                 </span>
-                <ScoreValue score={score} />
-              </button>
-              {priorities.length ? (
-                <div className="flex shrink-0 flex-col justify-center gap-1">
-                  {priorities.map(({ priority, count }) => {
-                    const selected = active && activePriority === priority;
-                    return (
-                      <button
-                        key={priority}
-                        type="button"
-                        aria-label={`筛选${DIM_NAME[dimension]} ${priority} 问题，${count} 项`}
-                        aria-pressed={selected}
-                        onClick={() =>
-                          selectDimension(dimension, selected ? null : priority)
-                        }
-                        className={`inline-flex items-center justify-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-blue-600 ${
-                          selected
-                            ? 'bg-blue-100 text-blue-700'
-                            : PRIORITY_CLASS[priority]
-                        }`}
-                      >
-                        <span>{priority}</span>
-                        <span>·</span>
-                        <span>{count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
+                <ValText
+                  value={value}
+                  className="mt-3 text-2xl font-semibold tabular-nums leading-none text-slate-900"
+                />
+              </div>
+              <InfoCircleOutlined
+                aria-hidden
+                className="shrink-0 self-start text-sm text-slate-400"
+              />
             </div>
-          );
-        })}
+          </CiMetricPopover>
+        ))}
       </div>
-      {expanded ? (
+
+      {scoreDetailsOpen ? (
         <section
           id={detailsId}
-          aria-label={
-            expanded === 'overall'
-              ? '综合评分详情'
-              : `${DIM_NAME[expanded]}详情`
-          }
+          aria-label="综合评分详情"
           className="mt-4 min-w-0 rounded-[28px] border border-slate-200/80 bg-[linear-gradient(180deg,#fbfdff_0%,#f8fbff_100%)] p-4 shadow-[0_18px_42px_rgba(15,23,42,0.06)] md:p-3"
         >
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-3">
               <h3 className="text-base font-semibold text-slate-900">
-                {expanded === 'overall'
-                  ? '综合评分详情'
-                  : `${DIM_NAME[expanded]}详情`}
+                综合评分详情
               </h3>
               <span className="text-xs text-slate-500">{day}</span>
             </div>
             <button
               type="button"
-              onClick={closeDetails}
-              aria-label="收起指标详情"
+              onClick={() => setScoreDetailsOpen(false)}
+              aria-label="收起评分详情"
               className="rounded px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 focus-visible:outline-blue-600"
             >
               收起{' '}
               <DownOutlined aria-hidden className="ml-1 rotate-180 text-xs" />
             </button>
           </div>
-          {expanded === 'overall' ? (
-            <div className="max-h-96 overflow-y-auto">
-              <CiScoreDetails context={context} />
-            </div>
-          ) : (
-            <CiMetricDetails
-              dimension={expanded}
-              priority={activePriority}
-              board={board}
-              problems={problems}
-              onClearPriority={() => selectDimension(expanded, null)}
-              onProblemJump={onProblemJump}
-            />
-          )}
+          <div className="max-h-96 overflow-y-auto">
+            <CiScoreDetails context={context} showDimensions={false} />
+          </div>
         </section>
       ) : null}
     </section>

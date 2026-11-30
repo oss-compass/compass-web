@@ -2,7 +2,8 @@ import React, { type ReactNode, useState } from 'react';
 import { Tooltip } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 import type { CiPri, CiVal } from '../types';
-import { fmt, priBadgeClass } from '../helpers';
+import { fmt } from '../helpers';
+import { SeverityBadge } from '../../../UserJourney/OverviewDashboard/Badges';
 
 /**
  * 标题旁的说明图标：默认隐藏副标题描述，改用感叹号/信息图标，鼠标移入后以 Tooltip 展示。
@@ -54,7 +55,7 @@ export const Badge: React.FC<{ className?: string; children: ReactNode }> = ({
 
 /** 优先级徽章 */
 export const PriBadge: React.FC<{ p: CiPri }> = ({ p }) => (
-  <Badge className={priBadgeClass[p]}>{p}</Badge>
+  <SeverityBadge severity={p} />
 );
 
 /** 维度标签（中性描边） */

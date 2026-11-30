@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { CiMetricDetailsBoard } from './CiMetricDetails';
+import React from 'react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import CiReportOverview from './CiReportOverview';
-import type { CiDimKey, CiJourney, CiProblem, CiPri } from '../../types';
+import type { CiJourney } from '../../types';
+import type { CiReportContext, CiStageScoring } from '../../reportContext';
 
 const day = '2026-11-03';
 const journey: CiJourney = {
@@ -31,244 +37,226 @@ const journey: CiJourney = {
     },
   },
 };
-const problem: CiProblem = {
-  kb: '后端问题',
-  title: '真实执行失败',
-  pri: 'P0',
-  dim: '稳定性',
-  dimkey: 'stability',
-  cls: '待确认',
-  mech: '失败',
-  owner: '待确认',
-  stages: {},
-  impact: { runs: 2, prs: 1, streak_days: 1, window_total: 2 },
-  runs: [],
-  root: { status: 'pending' },
+const stageScoring: CiStageScoring = {
+  state: 'evaluated',
+  score: 87,
+  reason: null,
+  band: [80, 94],
+  pain_count: 1,
+  excluded_pain_count: 0,
+  metrics: [
+    { metric_id: 'stage_duration', label: '阶段耗时中位数', score: 50 },
+  ],
+  metric_count: 1,
+  metric_average: 50,
 };
 
-const board: CiMetricDetailsBoard = {
-  metrics: {
-    stability: [
-      {
-        label: '后端稳定性指标',
-        cur: { v: '0%' },
-        base: { v: '—' },
-        seg: '构建准备',
-        score: '后端稳定性指标',
-        note: '后端指标口径',
+const context: CiReportContext = {
+  day,
+  repo: 'runtime',
+  name: journey.projectName,
+  workflow: journey.workflow,
+  caliber: 'backend-version',
+  dict_version: null,
+  uploaded_at: null,
+  generated_at: null,
+  score_note: null,
+  low_confidence: null,
+  score_dimensions: [
+    { key: 'stability', score: 70, metrics: [] },
+    { key: 'cost', score: 95, metrics: [] },
+  ],
+  findings: [],
+  metrics: [],
+  taxonomy: [],
+  problem_count: 1,
+  taxonomy_note: '',
+  rules: null,
+  scoring: {
+    version: 'ci-experience-v1',
+    total: 87,
+    grade: 'B',
+    stage_count: 1,
+    stages: {
+      编译: stageScoring,
+      真机验证: {
+        ...stageScoring,
+        state: 'not_evaluated',
+        score: null,
+        metrics: [],
+        metric_count: 0,
+        metric_average: null,
       },
-    ],
-    efficiency: [],
-    interaction: [],
-    cost: [],
-  },
-  diag: {
-    stability: { mech: { 后端失败原因: 2 } },
-    efficiency: { stage_bill: [], top_jobs: [] },
-    interaction: { ttff_by_owner: {}, retry: { rate: null, n: 0 } },
-    cost: { pools: [] },
+    },
+    revision: 1,
+    calculated_at: day,
   },
 };
 
-it('shows the report-wide unique pain total, including unmapped problems, independently of filters', () => {
-  const props = {
-    journey,
-    day,
-    problems: [
-      problem,
-      problem,
-      { ...problem, kb: '跨段问题', dimkey: 'cost' as const, seg: null },
-    ],
-    activeDimension: null,
-    activePriority: null,
-    onFilterChange: jest.fn(),
-  };
-  const { rerender } = render(<CiReportOverview {...props} />);
-  expect(
-    screen.getByRole('button', { name: '本报告痛点总数：2' })
-  ).toHaveTextContent('痛点总数·2');
-  rerender(
-    <CiReportOverview
-      {...props}
-      activeDimension="stability"
-      activePriority="P0"
-    />
-  );
-  expect(
-    screen.getByRole('button', { name: '本报告痛点总数：2' })
-  ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '本报告痛点总数：2' }));
-  expect(props.onFilterChange).toHaveBeenLastCalledWith(null, null);
-  expect(screen.getByRole('button', { name: /综合体验评分/ })).toHaveAttribute(
-    'aria-expanded',
-    'false'
-  );
-});
+it('uses the published score and grade for the report overview', () => {
+  render(<CiReportOverview journey={journey} context={context} day={day} />);
+  const overview = screen.getByRole('region', { name: '报告概览' });
+  const scoreButton = within(overview).getByRole('button', {
+    name: '综合体验评分，87分，查看评分说明',
+  });
+  expect(scoreButton).toHaveTextContent(/87\s*\/ 100/);
+  expect(within(overview).getByText('B 级')).toBeVisible();
+  expect(overview).not.toHaveTextContent(/稳定性|效率|交互体验|成本/);
 
-it('shows a zero pain total even when the overall score is unavailable', () => {
-  render(
-    <CiReportOverview
-      journey={{
-        ...journey,
-        boards: { [day]: { ...journey.boards[day], scores: null } },
-      }}
-      day={day}
-      problems={[]}
-      activeDimension={null}
-      activePriority={null}
-      onFilterChange={jest.fn()}
-    />
+  fireEvent.click(scoreButton);
+  const details = screen.getByRole('region', { name: '综合评分详情' });
+  expect(details).toHaveTextContent('编译 · 87 分');
+  expect(details).toHaveTextContent('真机验证 · 未评估');
+  expect(details).not.toHaveTextContent(/四维|稳定性|成本/);
+  fireEvent.click(
+    within(details).getByRole('button', { name: '收起评分详情' })
   );
-  expect(
-    screen.getByRole('button', { name: /综合体验评分，未评估/ })
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole('button', { name: '本报告痛点总数：0' })
-  ).toHaveTextContent('痛点总数·0');
-});
-
-it('preserves zero scores, distinguishes missing scores and exposes confidence details on demand', () => {
-  render(
-    <CiReportOverview
-      journey={journey}
-      day={day}
-      problems={[problem]}
-      activeDimension={null}
-      activePriority={null}
-      onFilterChange={jest.fn()}
-    />
-  );
-  expect(screen.getByText('/ 100')).toBeInTheDocument();
-  expect(
-    screen.getByRole('button', { name: '稳定性，0分' })
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole('button', { name: '效率，未评估' })
-  ).toBeInTheDocument();
-  expect(screen.queryByText('评分仅供参考')).not.toBeInTheDocument();
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /评分说明/ }));
-  expect(
-    screen.getByRole('region', { name: '综合评分详情' })
-  ).toBeInTheDocument();
-  expect(screen.getByText('暂无评分口径数据')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '收起指标详情' }));
   expect(
     screen.queryByRole('region', { name: '综合评分详情' })
   ).not.toBeInTheDocument();
 });
 
-it('counts priorities within each dimension and combines dimension and priority filters', () => {
-  const filterChanged = jest.fn();
-  const onProblemJump = jest.fn();
-  const ControlledOverview = () => {
-    const [dimension, setDimension] = useState<CiDimKey | null>(null);
-    const [priority, setPriority] = useState<CiPri | null>(null);
-    return (
-      <CiReportOverview
-        journey={journey}
-        day={day}
-        board={board}
-        onProblemJump={onProblemJump}
-        problems={[
-          problem,
-          { ...problem, kb: '稳定性问题二', pri: 'P2' },
-          { ...problem, kb: '稳定性问题三', pri: 'P2' },
-          { ...problem, kb: '成本问题', dimkey: 'cost' },
-        ]}
-        activeDimension={dimension}
-        activePriority={priority}
-        onFilterChange={(nextDimension, nextPriority) => {
-          setDimension(nextDimension);
-          setPriority(nextPriority);
-          filterChanged(nextDimension, nextPriority);
-        }}
-      />
-    );
-  };
-  render(<ControlledOverview />);
-  expect(screen.queryByText(/全部问题|个问题/)).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole('button', { name: /筛选稳定性 P1/ })
-  ).not.toBeInTheDocument();
-  expect(
-    screen.getByRole('button', { name: '筛选稳定性 P0 问题，1 项' })
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole('button', { name: '筛选成本 P0 问题，1 项' })
-  ).toBeInTheDocument();
-  const stability = screen.getByRole('button', { name: '稳定性，0分' });
-  const p2 = screen.getByRole('button', { name: '筛选稳定性 P2 问题，2 项' });
-  fireEvent.click(p2);
-  expect(p2).toHaveAttribute('aria-pressed', 'true');
-  expect(filterChanged).toHaveBeenLastCalledWith('stability', 'P2');
-  const details = screen.getByRole('region', { name: '稳定性详情' });
-  expect(details).toHaveTextContent('后端稳定性指标');
-  expect(within(details).getByText('0%')).toBeInTheDocument();
-  expect(within(details).getByText('—')).toBeInTheDocument();
-  expect(within(details).queryByText('后端问题')).not.toBeInTheDocument();
-  expect(within(details).queryByText('成本问题')).not.toBeInTheDocument();
-  fireEvent.click(
-    within(details).getByRole('button', { name: '定位问题：稳定性问题二' })
+it('shows the three report metrics and their full definitions on hover or focus', async () => {
+  render(
+    <CiReportOverview
+      journey={journey}
+      day={day}
+      metricBoard={{
+        dims: [],
+        metrics: {
+          stability: [],
+          efficiency: [
+            {
+              label: '流水线挂死',
+              cur: { v: '0' },
+              base: { v: '—' },
+              seg: '跨段',
+            },
+          ],
+          interaction: [
+            {
+              label: 'PR 转绿时长 中位 / 90 分位(滚动 7 日)',
+              cur: { v: '22.6 min / 6.0 h' },
+              base: { v: '—' },
+              seg: '全程',
+            },
+          ],
+          cost: [
+            {
+              label: '无效机时占比',
+              cur: { v: '2.8 机时(3.3%)' },
+              base: { v: '—' },
+              seg: '跨段',
+            },
+          ],
+        },
+      }}
+    />
   );
-  expect(onProblemJump).toHaveBeenCalledWith(
-    expect.objectContaining({ kb: '稳定性问题二', pri: 'P2' })
-  );
-  expect(screen.getByRole('button', { name: /诊断细分/ })).toHaveAttribute(
-    'aria-expanded',
-    'false'
-  );
-  fireEvent.click(screen.getByRole('button', { name: /诊断细分/ }));
-  expect(screen.getByText('后端失败原因')).toBeInTheDocument();
-  fireEvent.click(p2);
-  expect(filterChanged).toHaveBeenLastCalledWith('stability', null);
-  expect(stability).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(stability);
-  expect(filterChanged).toHaveBeenLastCalledWith(null, null);
-  expect(
-    screen.queryByRole('region', { name: '稳定性详情' })
-  ).not.toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole('button', { name: '筛选成本 P0 问题，1 项' })
-  );
-  expect(filterChanged).toHaveBeenLastCalledWith('cost', 'P0');
-  fireEvent.click(screen.getByRole('button', { name: '成本，80分' }));
-  expect(filterChanged).toHaveBeenLastCalledWith(null, null);
-  expect(
-    screen.queryByRole('region', { name: '成本详情' })
-  ).not.toBeInTheDocument();
-  fireEvent.click(stability);
-  expect(filterChanged).toHaveBeenLastCalledWith('stability', null);
+  const cards = [
+    {
+      name: '流水线挂死数',
+      value: '0 起',
+      description: /运行大于 1 小时后被取消的流水线次数/,
+      calculation: /状态为已取消、且持续时间 > 1 小时/,
+    },
+    {
+      name: 'PR 转绿时长',
+      value: '6.0 h',
+      description: /PR 从第一次运行 CI 到第一次通过的时间 90 分位/,
+      calculation: /截至当天的 7 天内.*取 P90/,
+    },
+    {
+      name: '无效机时占比',
+      value: '3.3%',
+      description: /被取消或因平台故障失败的流水线所占执行时间的比例/,
+      calculation: /平台侧故障失败的机时.*当天全部机时/,
+    },
+  ];
+  expect(screen.queryByText('已评分阶段')).not.toBeInTheDocument();
+  expect(screen.queryByText('痛点总数')).not.toBeInTheDocument();
+  for (const { name, value, description, calculation } of cards) {
+    const card = screen.getByRole('group', { name });
+    expect(within(card).getByText(value)).toBeVisible();
+    fireEvent.mouseEnter(card);
+    await waitFor(() => expect(screen.getByText(description)).toBeVisible());
+    expect(screen.getByText(calculation)).toBeVisible();
+    fireEvent.mouseLeave(card);
+  }
 });
 
-it('switches to an empty dimension without keeping old metrics or problems', () => {
-  const ControlledOverview = () => {
-    const [dimension, setDimension] = useState<CiDimKey | null>(null);
-    return (
-      <CiReportOverview
-        journey={journey}
-        day={day}
-        board={board}
-        problems={[problem]}
-        activeDimension={dimension}
-        activePriority={null}
-        onFilterChange={(value) => setDimension(value)}
-      />
-    );
-  };
-  render(<ControlledOverview />);
-  const stability = screen.getByRole('button', { name: '稳定性，0分' });
-  fireEvent.click(stability);
-  expect(stability).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByText('后端稳定性指标')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '效率，未评估' }));
-  const details = screen.getByRole('region', { name: '效率详情' });
-  expect(details).toHaveTextContent('暂无该维度的指标数据');
-  expect(details).toHaveTextContent('该维度当日暂无问题');
-  expect(screen.queryByText('后端稳定性指标')).not.toBeInTheDocument();
-  expect(screen.queryByText('后端问题')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '收起指标详情' }));
+it('uses published metric aliases and leaves missing observations empty', () => {
+  render(
+    <CiReportOverview
+      journey={journey}
+      day={day}
+      context={{
+        ...context,
+        metrics: [
+          {
+            dimension: '体验',
+            label: 'PR 首次转绿时间（近 7 日 P90）',
+            value: { v: '35 min' },
+            score: null,
+            weight: null,
+          },
+          {
+            dimension: '成本',
+            label: '无效机时',
+            value: { v: '2.8 机时' },
+            score: null,
+            weight: null,
+          },
+        ],
+      }}
+    />
+  );
   expect(
-    screen.queryByRole('region', { name: '效率详情' })
+    within(screen.getByRole('group', { name: 'PR 转绿时长' })).getByText(
+      '35 min'
+    )
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole('group', { name: '流水线挂死数' })).getByText('—')
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole('group', { name: '无效机时占比' })).getByText('—')
+  ).toBeVisible();
+});
+
+it('preserves a historical zero score and distinguishes an unscored report', () => {
+  const { rerender } = render(<CiReportOverview journey={journey} day={day} />);
+  expect(
+    screen.getByRole('button', { name: /综合体验评分，0分/ })
+  ).toBeVisible();
+  rerender(
+    <CiReportOverview
+      journey={journey}
+      context={{
+        ...context,
+        scoring: {
+          ...context.scoring!,
+          total: null,
+          grade: null,
+          stage_count: 0,
+        },
+      }}
+      day={day}
+    />
+  );
+  expect(
+    screen.getByRole('button', { name: /综合体验评分，未评估/ })
+  ).toBeVisible();
+  expect(screen.queryByText('/ 100')).not.toBeInTheDocument();
+});
+
+it('opens the CI scoring rules independently of the report details', () => {
+  render(<CiReportOverview journey={journey} context={context} day={day} />);
+  fireEvent.click(screen.getByRole('button', { name: '查看综合体验评分规则' }));
+  const dialog = screen.getByRole('dialog', { name: '综合体验评分规则' });
+  expect(within(dialog).getByText('CI 综合体验评分 v1')).toBeInTheDocument();
+  expect(within(dialog).getByText('95–100')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('region', { name: '综合评分详情' })
   ).not.toBeInTheDocument();
 });

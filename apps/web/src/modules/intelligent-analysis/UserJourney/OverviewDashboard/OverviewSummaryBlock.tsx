@@ -16,7 +16,6 @@ import {
   getIssueTypeTagStyle,
   OJ_TREND_COLORS,
   OJ_TREND_SEVERITY_SEGMENTS,
-  SEVERITY_CFG,
   STATUS_CFG,
 } from './constants';
 import { ProgressBarOnly, ProgressMetaOnly } from './ProgressComponents';
@@ -29,7 +28,8 @@ import type {
   TrendWindow,
   WeeklyCloseRateTrendPoint,
 } from './types';
-import { formatPercent, normalizeSeverity } from './utils';
+import { formatPercent } from './utils';
+import { SeverityBadge } from './Badges';
 import { USER_JOURNEY_PAIN_GUIDE_ITEMS_INFO } from '../rawData/constants';
 import { getAdaptiveTrendAxis } from './trendAxis';
 
@@ -242,8 +242,6 @@ const TREND_TOOLTIP_HALF_WIDTH = 92;
 
 const PRIORITY_LEVELS: Array<{
   key: Severity;
-  shortLabel: string;
-  label: string;
   description: string;
 }> = (['P0_BLOCKER', 'P1_CRITICAL', 'P2_MAJOR', 'P3_MINOR'] as const).map(
   (level) => {
@@ -253,8 +251,6 @@ const PRIORITY_LEVELS: Array<{
 
     return {
       key: level as Severity,
-      shortLabel: level.split('_')[0],
-      label: guide?.label ?? level,
       description: guide?.description ?? '',
     };
   }
@@ -306,9 +302,6 @@ const buildPriorityProgress = (issues: DashboardIssue[]) =>
 
     return {
       ...level,
-      tagColor: SEVERITY_CFG[level.key].tagColor,
-      tagBg: SEVERITY_CFG[level.key].tagBg,
-      tagBorder: SEVERITY_CFG[level.key].tagBorder,
       total,
       pending,
       inProgress,
@@ -823,59 +816,6 @@ export const TrendChart: React.FC<{
 
 const COMMON_ISSUE_LIST_MAX = 4;
 
-const getSeverityShort = (severity: string): string => {
-  const match = /^P\d/.exec(severity);
-  return match ? match[0] : severity;
-};
-
-const stripSeverityPrefix = (label: string, prefix: string) => {
-  if (!label) return '';
-  if (!prefix) return label;
-  return label.startsWith(prefix) ? label.slice(prefix.length) : label;
-};
-
-const getSeverityDisplay = (severity: string): string => {
-  const raw = String(severity || '').trim();
-  if (!raw) return '--';
-
-  const normalizedKey = normalizeSeverity(raw) || raw;
-
-  const matchedPriority = PRIORITY_LEVELS.find(
-    (item) => item.key === normalizedKey
-  );
-  if (matchedPriority) {
-    const zhPart = stripSeverityPrefix(
-      String(matchedPriority.label || '').trim(),
-      matchedPriority.shortLabel
-    ).trim();
-    return [matchedPriority.shortLabel, zhPart].filter(Boolean).join('');
-  }
-
-  const cfgLabel = String(
-    (SEVERITY_CFG as Record<string, any>)[normalizedKey]?.label || ''
-  ).trim();
-  const short = getSeverityShort(normalizedKey);
-  const zhPart = stripSeverityPrefix(cfgLabel, short).trim();
-  return [short, zhPart].filter(Boolean).join('') || raw;
-};
-
-const getSeverityTagStyle = (severity: string) => {
-  const normalizedKey = normalizeSeverity(severity) || severity;
-  const cfg = (SEVERITY_CFG as Record<string, any>)[normalizedKey];
-  if (cfg) {
-    return {
-      color: cfg.tagColor as string,
-      background: cfg.tagBg as string,
-      borderColor: cfg.tagBorder as string,
-    };
-  }
-  return {
-    color: 'var(--overview-slateDark)',
-    background: 'var(--overview-slateSoft)',
-    borderColor: 'var(--overview-slateBorder)',
-  };
-};
-
 const OverviewSummaryBlock: React.FC<OverviewSummaryBlockProps> = ({
   title,
   summary,
@@ -1036,13 +976,7 @@ const OverviewSummaryBlock: React.FC<OverviewSummaryBlockProps> = ({
                           )
                             .filter((sev) => String(sev || '').trim())
                             .map((sev) => (
-                              <span
-                                key={String(sev)}
-                                className="ov-ci-sev"
-                                style={getSeverityTagStyle(String(sev))}
-                              >
-                                {getSeverityDisplay(String(sev))}
-                              </span>
+                              <SeverityBadge key={String(sev)} severity={sev} />
                             ))}
                         </span>
                       </div>
@@ -1056,16 +990,7 @@ const OverviewSummaryBlock: React.FC<OverviewSummaryBlockProps> = ({
                   <div className="ov-priority-row" key={item.key}>
                     <div className="ov-priority-main">
                       <div className="ov-priority-header">
-                        <span
-                          className="ov-priority-tag"
-                          style={{
-                            color: item.tagColor,
-                            background: item.tagBg,
-                            borderColor: item.tagBorder,
-                          }}
-                        >
-                          {getSeverityDisplay(item.key)}
-                        </span>
+                        <SeverityBadge severity={item.key} />
                         <Tooltip title={item.description}>
                           <span className="ov-priority-desc">
                             {item.description}

@@ -158,7 +158,7 @@ it('combines all available common issues across days and keeps each observation 
   expect(overview.getByRole('button', { name: 'OBS 下载异常' })).toBeVisible();
   expect(overview.getByRole('button', { name: '门禁权限拦截' })).toBeVisible();
   expect(overview.getByText('P0 完全阻塞')).toBeVisible();
-  expect(overview.getAllByText('P2 明显影响')).toHaveLength(2);
+  expect(overview.getAllByText('P2 显著影响')).toHaveLength(2);
   expect(overview.queryByText(/最高/)).not.toBeInTheDocument();
   expect(overview.getByText('出现 2 天')).toBeVisible();
   expect(overview.queryByText(/次执行|个 PR/)).not.toBeInTheDocument();
@@ -184,7 +184,7 @@ it('combines all available common issues across days and keeps each observation 
     'href',
     '/report/graphaf?day=2026-11-24'
   );
-  expect(dialog.getByText('P0')).toBeInTheDocument();
+  expect(dialog.getByText('P0 完全阻塞')).toBeInTheDocument();
 });
 
 it('groups reported common issues by classification and title across repositories', () => {
@@ -227,7 +227,7 @@ it('groups reported common issues by classification and title across repositorie
   expect(overview.getByText('平台稳定性')).toBeInTheDocument();
   expect(overview.getByText('2 仓')).toBeInTheDocument();
   expect(overview.getByText('P0 完全阻塞')).toBeInTheDocument();
-  expect(overview.queryByText('P1 显著影响')).not.toBeInTheDocument();
+  expect(overview.queryByText('P1 关键卡点')).not.toBeInTheDocument();
   expect(
     overview.getByRole('button', { name: '构建环境不稳定' })
   ).toBeInTheDocument();
