@@ -28,15 +28,9 @@ const grades = [
 
 type CiScoreRuleProps = {
   version: string;
-  scope: 'overview' | 'report';
-  legacyRules?: string | null;
 };
 
-export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
-  version,
-  scope,
-  legacyRules,
-}) => (
+export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({ version }) => (
   <div className="w-full space-y-6 text-[13px] leading-6 text-slate-700">
     <div>
       <div className="text-sm font-semibold text-slate-900">
@@ -145,8 +139,6 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
           </div>
         </section>
       </>
-    ) : legacyRules ? (
-      <p className="whitespace-pre-wrap">{legacyRules}</p>
     ) : version === 'score-v0.9.0-20261123' ? (
       <p>
         综合分为九个旅程阶段中有分的阶段业务子分的等权均值。历史报告按业务可控项计分。
@@ -158,16 +150,14 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
     ) : (
       <p>该历史报告保留上传时的得分，源数据未提供完整的计算规则。</p>
     )}
-    {scope === 'overview' ? (
-      <p>
-        总览按所选评分口径统计，取各仓最新完整日报的有效分数。不同评分口径分别计算均分、分布和排名。
-      </p>
-    ) : null}
+    <p>
+      总览按所选评分口径统计，取各仓最新完整日报的有效分数。不同评分口径分别计算均分、分布和排名。
+    </p>
   </div>
 );
 
-export const CiScoreRuleTrigger: React.FC<CiScoreRuleProps> = (props) => (
+export const CiScoreRuleTrigger: React.FC = () => (
   <ExperienceScoreRulePopoverTrigger>
-    <CiScoreRulePanel {...props} />
+    <CiScoreRulePanel version={CI_SCORING_VERSION} />
   </ExperienceScoreRulePopoverTrigger>
 );

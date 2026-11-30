@@ -1,7 +1,12 @@
 import type { CiProblem } from '../../types';
 
 export type TrackingStatus = 'pending' | 'confirmed' | 'fixed' | 'invalid';
-export const RESPONSIBLE_PARTIES = ['开发者', '业务团队', '平台'] as const;
+export const RESPONSIBLE_PARTIES = [
+  '开发者',
+  '业务团队',
+  '平台',
+  '基础设施团队',
+] as const;
 export type ResponsibleParty = (typeof RESPONSIBLE_PARTIES)[number];
 
 export type TrackingAction =

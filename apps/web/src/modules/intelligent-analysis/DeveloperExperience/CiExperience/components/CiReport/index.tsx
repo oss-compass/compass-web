@@ -7,11 +7,9 @@ import type {
 } from '../../types';
 import type { CiReportDataset } from '../../api';
 import { problemKey } from '../../helpers';
-import { Collapsible, EmptyState } from '../shared';
-import Appendix from '../Appendix';
+import { EmptyState } from '../shared';
 import CiReportOverview from './CiReportOverview';
 import CiJourneyPanorama from './CiJourneyPanorama';
-import DailyDrilldown from './DailyDrilldown';
 
 import { CiPainTrackingProvider } from '../PainTracking';
 import { uniqueProblems } from '../PainTracking/model';
@@ -101,18 +99,6 @@ const CiReport: React.FC<CiReportProps> = ({
               </div>
             </div>
           </CiPainTrackingProvider>
-          <DailyDrilldown data={data} day={day} />
-
-          <Collapsible
-            className="!rounded-3xl !border-white/80 !bg-white/90 shadow-[0_24px_70px_rgba(15,23,42,0.08)]"
-            summary={
-              <span className="inline-block py-2 text-base font-semibold text-slate-900">
-                评分口径与数据来源
-              </span>
-            }
-          >
-            <Appendix context={context} />
-          </Collapsible>
         </div>
       </CiRuleReviewProvider>
     </CiRepositoryProvider>

@@ -2,6 +2,7 @@ import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges'
 import { useCiRepositoryUrl } from '../../repository';
 import { getCiMetricDefinition } from '../../metricDescriptions';
 import CiMetricPopover from '../CiMetricPopover';
+import CiEvidenceMarkdown from '../CiEvidenceMarkdown';
 import {
   getPainGuideItem,
   getPainLevelFromScore,
@@ -34,14 +35,11 @@ import type {
   CiJourney,
 } from '../../types';
 import {
-  ROOT_STATUS_LABEL,
-  formatProblemEvidence,
   formatRunLabel,
   getProblemRecommendations,
   isCiScore,
   problemKey,
   prURL,
-  rootStatusBadgeClass,
   runURL,
 } from '../../helpers';
 import {
@@ -51,6 +49,14 @@ import {
 } from './journeySummary';
 
 import type { CiReportScoring } from '../../reportContext';
+import { formatGeneratedAt } from '../../../IssueContribution/presentation';
+
+const runFieldText = (value: unknown): string => {
+  if (typeof value === 'string') return value.trim();
+  return typeof value === 'number' && Number.isFinite(value)
+    ? String(value)
+    : '';
+};
 
 type CiJourneyPanoramaProps = {
   scoring?: CiReportScoring;
@@ -507,18 +513,7 @@ const StageProblem: React.FC<{
       {open ? (
         <div className="border-t border-slate-200 px-4 py-4">
           <section aria-label="根因分析" className={painDetailSectionClass}>
-            <div className="flex items-center gap-2">
-              <h5 className={painDetailHeadingClass}>根因分析</h5>
-              {root.status !== 'known' ? (
-                <span
-                  className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-semibold ${
-                    rootStatusBadgeClass[root.status]
-                  }`}
-                >
-                  {ROOT_STATUS_LABEL[root.status]}
-                </span>
-              ) : null}
-            </div>
+            <h5 className={painDetailHeadingClass}>根因分析</h5>
             <p className="mt-1 whitespace-pre-wrap">
               {root.cause || '未提供根因分析。'}
             </p>
@@ -538,7 +533,9 @@ const StageProblem: React.FC<{
             {root.evidence?.length ? (
               <ul className="mt-1 list-disc pl-5">
                 {root.evidence.map((evidence, index) => (
-                  <li key={index}>{formatProblemEvidence(evidence)}</li>
+                  <li key={index}>
+                    <CiEvidenceMarkdown evidence={evidence} />
+                  </li>
                 ))}
               </ul>
             ) : (
@@ -590,8 +587,8 @@ const StageProblem: React.FC<{
                 />
               </button>
               {runsOpen ? (
-                <div className="mt-2 overflow-x-auto rounded-2xl border border-slate-200">
-                  <table className="w-full min-w-[680px] table-fixed border-collapse text-sm">
+                <div className="mt-2 max-w-full overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full min-w-[680px] table-fixed border-collapse text-sm [&_td]:overflow-hidden">
                     <thead className="bg-slate-50/80">
                       <tr className="text-slate-500">
                         <th className="w-28 border-b border-slate-200 px-3 py-2 text-left font-semibold">
@@ -600,7 +597,7 @@ const StageProblem: React.FC<{
                         <th className="w-24 border-b border-slate-200 px-3 py-2 text-left font-semibold">
                           PR
                         </th>
-                        <th className="w-28 whitespace-nowrap border-b border-slate-200 px-3 py-2 text-left font-semibold">
+                        <th className="w-44 whitespace-nowrap border-b border-slate-200 px-3 py-2 text-left font-semibold">
                           触发时间
                         </th>
                         <th className="w-[24%] border-b border-slate-200 px-3 py-2 text-left font-semibold">
@@ -613,10 +610,25 @@ const StageProblem: React.FC<{
                     </thead>
                     <tbody>
                       {runs.map((run, index) => {
-                        const runHref = runURL(repositoryUrl, run.id);
-                        const prHref = prURL(repositoryUrl, run.pr);
-                        const runLabel = formatRunLabel(run);
-                        const message = run.msg;
+                        const id = runFieldText(run.id);
+                        const pr = runFieldText(run.pr);
+                        const runHref = runURL(repositoryUrl, id);
+                        const prHref = prURL(repositoryUrl, pr);
+                        const runLabel = formatRunLabel({
+                          n: Number.isFinite(run.n) ? run.n : null,
+                          id,
+                        });
+                        const prLabel = pr || '—';
+                        const triggeredAt = runFieldText(run.t);
+                        const triggerTime = /^\d{4}-\d{2}-\d{2}[T ]/.test(
+                          triggeredAt
+                        )
+                          ? formatGeneratedAt(triggeredAt)
+                          : triggeredAt || '—';
+                        const job = runFieldText(run.job) || '—';
+                        const message = runFieldText(run.msg)
+                          ? String(run.msg)
+                          : null;
                         return (
                           <tr key={index} className="align-top text-slate-600">
                             <td className="border-b border-slate-100 px-3 py-2">
@@ -625,12 +637,18 @@ const StageProblem: React.FC<{
                                   href={runHref}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-blue-600 hover:underline"
+                                  title={runLabel}
+                                  className="block truncate text-blue-600 hover:underline"
                                 >
                                   {runLabel}
                                 </a>
                               ) : (
-                                runLabel
+                                <span
+                                  className="block truncate"
+                                  title={runLabel}
+                                >
+                                  {runLabel}
+                                </span>
                               )}
                             </td>
                             <td className="border-b border-slate-100 px-3 py-2">
@@ -639,22 +657,35 @@ const StageProblem: React.FC<{
                                   href={prHref}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-blue-600 hover:underline"
+                                  title={prLabel}
+                                  className="block truncate text-blue-600 hover:underline"
                                 >
-                                  {run.pr}
+                                  {prLabel}
                                 </a>
                               ) : (
-                                run.pr ?? '—'
+                                <span
+                                  className="block truncate"
+                                  title={prLabel}
+                                >
+                                  {prLabel}
+                                </span>
                               )}
                             </td>
-                            <td className="whitespace-nowrap border-b border-slate-100 px-3 py-2 tabular-nums">
-                              {run.t ?? '—'}
+                            <td className="border-b border-slate-100 px-3 py-2 tabular-nums">
+                              <span
+                                className="block truncate"
+                                title={triggeredAt || undefined}
+                              >
+                                {triggerTime}
+                              </span>
                             </td>
-                            <td className="break-words border-b border-slate-100 px-3 py-2">
-                              {run.job?.trim() || '—'}
+                            <td className="border-b border-slate-100 px-3 py-2">
+                              <span className="block truncate" title={job}>
+                                {job}
+                              </span>
                             </td>
                             <td className="border-b border-slate-100 px-3 py-2 text-slate-500">
-                              {message?.trim() ? (
+                              {message ? (
                                 <button
                                   type="button"
                                   aria-label={`查看执行记录 ${runLabel} 的失败信息`}
@@ -712,17 +743,17 @@ const StageProblem: React.FC<{
   );
 };
 
-type EngineeringPainFilter = {
+type PlatformPainFilter = {
   included: boolean;
   onChange: (included: boolean) => void;
 };
 
 const StagePainSection: React.FC<{
   problems: CiJourneyProblem[];
-  engineeringFilter: EngineeringPainFilter;
+  platformFilter: PlatformPainFilter;
   highlightKey?: string | null;
   emptyText: string;
-}> = ({ problems, engineeringFilter, highlightKey, emptyText }) => {
+}> = ({ problems, platformFilter, highlightKey, emptyText }) => {
   const getResponsibleParty = useCiResponsibleParty();
   const visibleProblems = problems
     .map((problem, index) => ({
@@ -732,7 +763,7 @@ const StagePainSection: React.FC<{
     }))
     .filter(
       ({ responsibleParty }) =>
-        engineeringFilter.included || responsibleParty.trim() !== '工程'
+        platformFilter.included || responsibleParty.trim() !== '平台'
     );
 
   return (
@@ -741,12 +772,10 @@ const StagePainSection: React.FC<{
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h4 className="text-base font-semibold text-slate-900">痛点</h4>
           <Checkbox
-            checked={engineeringFilter.included}
-            onChange={(event) =>
-              engineeringFilter.onChange(event.target.checked)
-            }
+            checked={platformFilter.included}
+            onChange={(event) => platformFilter.onChange(event.target.checked)}
           >
-            <span className="text-xs">包含工程责任方痛点</span>
+            <span className="text-xs">包含平台责任方痛点</span>
           </Checkbox>
         </div>
         <span className="inline-flex shrink-0 items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600">
@@ -779,9 +808,9 @@ const StagePainSection: React.FC<{
  */
 const StageDetailPanel: React.FC<{
   stage: CiJourneyStage;
-  engineeringFilter: EngineeringPainFilter;
+  platformFilter: PlatformPainFilter;
   highlightKey?: string | null;
-}> = ({ stage, engineeringFilter, highlightKey }) => {
+}> = ({ stage, platformFilter, highlightKey }) => {
   const meta = segMeta(stage.seg);
   const problems = getStageProblems(stage);
   const observations = getStageObservations(stage);
@@ -904,7 +933,7 @@ const StageDetailPanel: React.FC<{
 
         <StagePainSection
           problems={problems}
-          engineeringFilter={engineeringFilter}
+          platformFilter={platformFilter}
           highlightKey={highlightKey}
           emptyText="该步骤当日暂无痛点。"
         />
@@ -916,9 +945,9 @@ const StageDetailPanel: React.FC<{
 /** 跨段/未映射问题详情面板（无四维表、无趋势，仅展示问题列表） */
 const UnsegDetailPanel: React.FC<{
   problems: CiJourneyProblem[];
-  engineeringFilter: EngineeringPainFilter;
+  platformFilter: PlatformPainFilter;
   highlightKey?: string | null;
-}> = ({ problems, engineeringFilter, highlightKey }) => (
+}> = ({ problems, platformFilter, highlightKey }) => (
   <div className=">lg:h-full overflow-hidden rounded-[28px] border border-slate-200/80 bg-white shadow-[0_18px_42px_rgba(15,23,42,0.06)]">
     <div className=">md:px-5 border-b border-slate-100 bg-[linear-gradient(180deg,#fbfdff_0%,#f8fbff_100%)] px-4 py-4">
       <div className="flex items-start gap-4">
@@ -944,7 +973,7 @@ const UnsegDetailPanel: React.FC<{
     <div className=">md:p-5 space-y-6 p-4">
       <StagePainSection
         problems={problems}
-        engineeringFilter={engineeringFilter}
+        platformFilter={platformFilter}
         highlightKey={highlightKey}
         emptyText="当日无跨段/未映射问题。"
       />
@@ -989,10 +1018,10 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
       ? selectedKey
       : defaultKey;
   const [detailExpanded, setDetailExpanded] = useState(true);
-  const [includeEngineering, setIncludeEngineering] = useState(true);
-  const engineeringFilter = {
-    included: includeEngineering,
-    onChange: setIncludeEngineering,
+  const [includePlatform, setIncludePlatform] = useState(true);
+  const platformFilter = {
+    included: includePlatform,
+    onChange: setIncludePlatform,
   };
   const detailId = useId();
   const selectStage = (key: string) => {
@@ -1162,13 +1191,13 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
                 {activeKey === '__unseg' ? (
                   <UnsegDetailPanel
                     problems={unsegProblems}
-                    engineeringFilter={engineeringFilter}
+                    platformFilter={platformFilter}
                     highlightKey={highlightKey}
                   />
                 ) : activeStage ? (
                   <StageDetailPanel
                     stage={activeStage}
-                    engineeringFilter={engineeringFilter}
+                    platformFilter={platformFilter}
                     highlightKey={highlightKey}
                   />
                 ) : null}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useRouter } from 'next/router';
 import CiExperience from './index';
 import { useCiReportPageQuery } from './queries';
@@ -27,22 +27,28 @@ jest.mock(
     }
 );
 jest.mock(
-  './components/CiControls',
+  '../components/LabeledReportSelect',
   () =>
-    function MockCiControls({ day, days, onDayChange, onRepoChange }: any) {
+    function MockLabeledReportSelect({
+      label,
+      value,
+      options,
+      onChange,
+    }: React.ComponentProps<
+      typeof import('../components/LabeledReportSelect').default
+    >) {
       return (
-        <>
-          <select
-            aria-label="日期"
-            value={day}
-            onChange={(e) => onDayChange(e.target.value)}
-          >
-            {days.map((d: string) => (
-              <option key={d}>{d}</option>
-            ))}
-          </select>
-          <button onClick={() => onRepoChange('ge')}>选择 ge</button>
-        </>
+        <select
+          aria-label={label}
+          value={value}
+          onChange={(e) => onChange?.(e.target.value)}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
       );
     }
 );
@@ -86,14 +92,29 @@ beforeEach(() => {
   }));
 });
 
-it('defaults to latest day and preserves historical selection across refreshes', () => {
+it('shows the newest full dates first and stores the selected day in the URL', () => {
+  router.query = { repo: 'runtime', org: 'cann' };
   const { rerender } = render(<CiExperience />);
   expect(screen.getByTestId('report')).toHaveTextContent(
     'runtime:2026-11-03:71'
   );
-  fireEvent.change(screen.getByLabelText('日期'), {
+  expect(screen.queryByRole('combobox', { name: 'Workflow' })).toBeNull();
+  const dateSelect = screen.getByRole('combobox', { name: '日期' });
+  expect(
+    within(dateSelect)
+      .getAllByRole('option')
+      .map((option) => option.textContent)
+  ).toEqual(['2026-11-03', '2026-11-02']);
+  fireEvent.change(dateSelect, {
     target: { value: '2026-11-02' },
   });
+  const query = { repo: 'runtime', org: 'cann', day: '2026-11-02' };
+  expect(router.push).toHaveBeenCalledWith(
+    { pathname: '/report', query },
+    undefined,
+    { shallow: true }
+  );
+  router.query = query;
   current = response('runtime', ['2026-11-02', '2026-11-03', '2026-11-04']);
   rerender(<CiExperience />);
   expect(screen.getByTestId('report')).toHaveTextContent(
@@ -101,12 +122,13 @@ it('defaults to latest day and preserves historical selection across refreshes',
   );
 });
 
-it('resets date on repository changes and browser back navigation', () => {
+it('resets the date for a new repository and restores it on browser back navigation', () => {
+  const previousQuery = { repo: 'runtime', day: '2026-11-02' };
+  router.query = previousQuery;
   const { rerender } = render(<CiExperience />);
-  fireEvent.change(screen.getByLabelText('日期'), {
-    target: { value: '2026-11-02' },
+  fireEvent.change(screen.getByLabelText('仓库'), {
+    target: { value: 'ge' },
   });
-  fireEvent.click(screen.getByText('选择 ge'));
   expect(router.push).toHaveBeenCalledWith(
     { pathname: '/report', query: { repo: 'ge' } },
     undefined,
@@ -116,11 +138,11 @@ it('resets date on repository changes and browser back navigation', () => {
   current = response('ge', ['2026-11-01', '2026-11-04']);
   rerender(<CiExperience />);
   expect(screen.getByTestId('report')).toHaveTextContent('ge:2026-11-04:80');
-  router.query = { repo: 'runtime' };
+  router.query = previousQuery;
   current = response();
   rerender(<CiExperience />);
   expect(screen.getByTestId('report')).toHaveTextContent(
-    'runtime:2026-11-03:71'
+    'runtime:2026-11-02:71'
   );
 });
 

@@ -10,9 +10,9 @@ import CiReportOverview from './CiReportOverview';
 import type { CiJourney, CiProblem } from '../../types';
 import type { CiReportContext, CiStageScoring } from '../../reportContext';
 
-const mockShowAllProblems = jest.fn();
+const mockShowProblems = jest.fn();
 jest.mock('../PainTracking', () => ({
-  useCiPainListNavigation: () => mockShowAllProblems,
+  useCiPainListNavigation: () => mockShowProblems,
 }));
 
 const day = '2026-11-03';
@@ -98,7 +98,7 @@ const context: CiReportContext = {
   },
 };
 
-it('uses the published score and keeps the grade out of the score card', () => {
+it('shows the published score without expanding the score card', () => {
   render(
     <CiReportOverview
       journey={journey}
@@ -108,21 +108,14 @@ it('uses the published score and keeps the grade out of the score card', () => {
     />
   );
   const overview = screen.getByRole('region', { name: '报告概览' });
-  const scoreButton = within(overview).getByRole('button', {
-    name: '综合体验评分，87分，查看评分说明',
+  const scoreCard = within(overview).getByRole('group', {
+    name: '综合体验评分',
   });
-  expect(scoreButton).toHaveTextContent(/87\s*\/ 100/);
+  expect(scoreCard).toHaveTextContent(/87\s*\/ 100/);
   expect(within(overview).queryByText('B 级')).not.toBeInTheDocument();
   expect(overview).not.toHaveTextContent(/稳定性|效率|交互体验|成本/);
 
-  fireEvent.click(scoreButton);
-  const details = screen.getByRole('region', { name: '综合评分详情' });
-  expect(details).toHaveTextContent('编译 · 87 分');
-  expect(details).toHaveTextContent('真机验证 · 未评估');
-  expect(details).not.toHaveTextContent(/四维|稳定性|成本/);
-  fireEvent.click(
-    within(details).getByRole('button', { name: '收起评分详情' })
-  );
+  fireEvent.click(within(scoreCard).getByText('87'));
   expect(
     screen.queryByRole('region', { name: '综合评分详情' })
   ).not.toBeInTheDocument();
@@ -223,7 +216,7 @@ it('keeps a zero report rate and does not use a stage failure rate for the platf
   ).toBeVisible();
 });
 
-it('deduplicates report pains, shows priorities and opens the full list', async () => {
+it('deduplicates report pains and makes only priority badges clickable', () => {
   const problem: CiProblem = {
     kb: '后端问题',
     title: '真实执行失败',
@@ -249,24 +242,23 @@ it('deduplicates report pains, shows priorities and opens the full list', async 
       ]}
     />
   );
-  const pains = screen.getByRole('button', { name: '本报告痛点总数：2' });
-  expect(within(pains).getByText('P0 完全阻塞 · 1')).toBeVisible();
-  expect(within(pains).getByText('P1 关键卡点 · 1')).toBeVisible();
-  fireEvent.focus(pains);
-  await waitFor(() =>
-    expect(screen.getByText(/按维度、问题键和标题去重/)).toBeVisible()
-  );
-  fireEvent.click(pains);
-  expect(mockShowAllProblems).toHaveBeenCalledTimes(1);
+  const pains = within(screen.getByRole('group', { name: '痛点总数' }));
+  expect(pains.getByText('2')).toBeVisible();
+  expect(pains.getAllByRole('button')).toHaveLength(2);
+  fireEvent.click(pains.getByText('痛点总数'));
+  expect(mockShowProblems).not.toHaveBeenCalled();
+  fireEvent.click(pains.getByRole('button', { name: 'P0 完全阻塞 · 1' }));
+  fireEvent.click(pains.getByRole('button', { name: 'P1 关键卡点 · 1' }));
+  expect(mockShowProblems.mock.calls).toEqual([['P0'], ['P1']]);
 });
 
 it('preserves a historical zero score and distinguishes an unscored report', () => {
   const { rerender } = render(
     <CiReportOverview journey={journey} day={day} problems={[]} />
   );
-  expect(
-    screen.getByRole('button', { name: /综合体验评分，0分/ })
-  ).toBeVisible();
+  expect(screen.getByRole('group', { name: '综合体验评分' })).toHaveTextContent(
+    /0\s*\/ 100/
+  );
   rerender(
     <CiReportOverview
       journey={journey}
@@ -283,17 +275,22 @@ it('preserves a historical zero score and distinguishes an unscored report', () 
       problems={[]}
     />
   );
-  expect(
-    screen.getByRole('button', { name: /综合体验评分，未评估/ })
-  ).toBeVisible();
+  expect(screen.getByRole('group', { name: '综合体验评分' })).toHaveTextContent(
+    '未评估'
+  );
   expect(screen.queryByText('/ 100')).not.toBeInTheDocument();
 });
 
-it('opens the CI scoring rules independently of the report details', () => {
+it('opens the shared current scoring rules for a historical report', () => {
   render(
     <CiReportOverview
       journey={journey}
-      context={context}
+      context={{
+        ...context,
+        caliber: 'score-v0.9.0-20261123',
+        scoring: undefined,
+        rules: '历史报告评分规则',
+      }}
       day={day}
       problems={[]}
     />
@@ -302,6 +299,12 @@ it('opens the CI scoring rules independently of the report details', () => {
   const dialog = screen.getByRole('dialog', { name: '综合体验评分规则' });
   expect(within(dialog).getByText('CI 综合体验评分 v1')).toBeInTheDocument();
   expect(within(dialog).getByText('95–100')).toBeInTheDocument();
+  expect(
+    within(dialog).getByText(/总览按所选评分口径统计/)
+  ).toBeInTheDocument();
+  expect(
+    within(dialog).queryByText('历史报告评分规则')
+  ).not.toBeInTheDocument();
   expect(
     screen.queryByRole('region', { name: '综合评分详情' })
   ).not.toBeInTheDocument();

@@ -109,12 +109,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                   >
                     <span>{kpi.label}</span>
                   </Tooltip>
-                  {kpi.label === '综合体验评分' ? (
-                    <CiScoreRuleTrigger
-                      version={m.scoringVersion}
-                      scope="overview"
-                    />
-                  ) : null}
+                  {kpi.label === '综合体验评分' ? <CiScoreRuleTrigger /> : null}
                 </div>
                 <div className="bm-value">
                   <span className="bm-value-main">{kpi.value}</span>
@@ -218,10 +213,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
       )}
       {!captureMode && (
         <ExperienceScoreRuleQASection>
-          <CiScoreRulePanel
-            version={m.scoringVersion || CI_SCORING_VERSION}
-            scope="overview"
-          />
+          <CiScoreRulePanel version={m.scoringVersion || CI_SCORING_VERSION} />
         </ExperienceScoreRuleQASection>
       )}
       <style jsx global>{`

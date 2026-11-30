@@ -38,17 +38,17 @@ export const getProblemRecommendations = (problem: CiProblem) => {
   return action ? [{ action, executor: problem.root.dest?.trim() }] : [];
 };
 
-export const formatProblemEvidence = (evidence: CiProblemEvidence): string => {
-  if (typeof evidence === 'string') return evidence;
-
-  const location = [
+export const formatProblemEvidenceLocation = (
+  evidence: CiProblemEvidence
+): string => {
+  if (typeof evidence === 'string') return '';
+  return [
     evidence.run_id ? `Run ${evidence.run_id}` : '',
     evidence.step?.trim(),
     evidence.line != null && evidence.line !== '' ? `L${evidence.line}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
-  return location ? `${location}：${evidence.text}` : evidence.text;
 };
 
 /** 仓库身份来自后端目录，支持新增仓库与后端提供的名称别名。 */

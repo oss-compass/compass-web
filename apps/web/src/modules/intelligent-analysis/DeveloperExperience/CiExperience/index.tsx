@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback } from 'react';
 import { useRouter } from 'next/router';
 import { repoKeyToQuery } from './helpers';
 import type { CiRepoKey } from './types';
@@ -7,13 +7,6 @@ import ExperienceBackLink from '../components/ExperienceBackLink';
 import CiControls from './components/CiControls';
 import CiReport from './components/CiReport';
 import CiDataState from './components/CiDataState';
-import CiReportMetadata from './components/CiReportMetadata';
-
-type DaySelection = {
-  repo: string | undefined;
-  day: string;
-  requestedDay: string;
-};
 
 const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
   const router = useRouter();
@@ -23,17 +16,10 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
     : router.query.repo;
   const hasRequestedRepo = requestedRepo !== undefined;
   const requestedDay =
-    typeof router.query.day === 'string' ? router.query.day : '';
-  const [selection, setSelection] = useState<DaySelection | null>(null);
-  const selectedDay =
-    selection &&
-    selection.repo === requestedRepo &&
-    selection.requestedDay === requestedDay
-      ? selection.day
-      : requestedDay;
+    typeof router.query.day === 'string' ? router.query.day : undefined;
   const reportQuery = useCiReportPageQuery(
     requestedRepo,
-    selectedDay || undefined,
+    requestedDay || undefined,
     router.isReady && supportedOrg
   );
   const catalog = reportQuery.data?.catalog;
@@ -48,7 +34,6 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
 
   const handleRepoChange = useCallback(
     (next: CiRepoKey) => {
-      setSelection(null);
       void router.push(
         {
           pathname: router.pathname,
@@ -57,6 +42,20 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
             day: undefined,
             repo: repoKeyToQuery(next),
           },
+        },
+        undefined,
+        { shallow: true }
+      );
+    },
+    [router]
+  );
+
+  const handleDayChange = useCallback(
+    (next: string) => {
+      void router.push(
+        {
+          pathname: router.pathname,
+          query: { ...router.query, day: next },
         },
         undefined,
         { shallow: true }
@@ -79,12 +78,9 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
               repo={availableRepo}
               catalog={catalog}
               onRepoChange={handleRepoChange}
-              data={data}
               day={day}
               days={reportQuery.data!.available_days}
-              onDayChange={(next) =>
-                setSelection({ repo: requestedRepo, day: next, requestedDay })
-              }
+              onDayChange={handleDayChange}
             />
           ) : null}
         </div>
@@ -102,23 +98,15 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
             }}
           />
         ) : (
-          <>
-            <CiReport
-              key={JSON.stringify([
-                data.org,
-                availableRepo,
-                data.workflow,
-                day,
-              ])}
-              data={data}
-              context={reportQuery.data?.report_context?.boards[day]}
-              journey={journey}
-              repo={availableRepo!}
-              day={day}
-              org={data.org || org}
-            />
-            <CiReportMetadata day={day} report={reportQuery.data!} />
-          </>
+          <CiReport
+            key={JSON.stringify([data.org, availableRepo, data.workflow, day])}
+            data={data}
+            context={reportQuery.data?.report_context?.boards[day]}
+            journey={journey}
+            repo={availableRepo!}
+            day={day}
+            org={data.org || org}
+          />
         )}
       </div>
     </div>

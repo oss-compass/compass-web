@@ -14,6 +14,11 @@ import type {
   CiJourneyProblem,
 } from '../../types';
 
+jest.mock('react-markdown', () => ({
+  __esModule: true,
+  default: ({ children }: { children: string }) => children,
+}));
+
 jest.mock('../PainTracking', () => ({
   ...jest.requireActual('../PainTracking'),
   CiPainTrackingButton: () => null,
@@ -115,11 +120,11 @@ const pain: CiJourneyProblem = {
   },
 };
 
-it('includes engineering pains by default and filters them across stage details', () => {
-  const engineeringPain = {
+it('includes platform pains by default and filters them across stage details', () => {
+  const platformPain = {
     ...pain,
     title: '工具脚本失败',
-    responsible_party: '工程',
+    responsible_party: '平台',
   };
   render(
     <CiJourneyPanorama
@@ -129,8 +134,8 @@ it('includes engineering pains by default and filters them across stage details'
         boards: {
           [day]: {
             ...journey.boards[day],
-            stages: [{ ...stage('编译'), problems: [engineeringPain, pain] }],
-            unsegProblems: [{ ...engineeringPain, seg: null }],
+            stages: [{ ...stage('编译'), problems: [platformPain, pain] }],
+            unsegProblems: [{ ...platformPain, seg: null }],
           },
         },
       }}
@@ -138,10 +143,10 @@ it('includes engineering pains by default and filters them across stage details'
   );
 
   const pains = within(screen.getByRole('region', { name: '痛点' }));
-  const includeEngineering = pains.getByRole('checkbox', {
-    name: '包含工程责任方痛点',
+  const includePlatform = pains.getByRole('checkbox', {
+    name: '包含平台责任方痛点',
   });
-  expect(includeEngineering).toBeChecked();
+  expect(includePlatform).toBeChecked();
   expect(pains.getByText('2 项')).toBeVisible();
   expect(pains.getByRole('button', { name: /工具脚本失败/ })).toBeVisible();
   expect(pains.getAllByText('P1 关键卡点')).toHaveLength(2);
@@ -151,8 +156,8 @@ it('includes engineering pains by default and filters them across stage details'
     color: '#f4840c',
   });
 
-  fireEvent.click(includeEngineering);
-  expect(includeEngineering).not.toBeChecked();
+  fireEvent.click(includePlatform);
+  expect(includePlatform).not.toBeChecked();
   expect(pains.getByText('1 项')).toBeVisible();
   expect(pains.queryByRole('button', { name: /工具脚本失败/ })).toBeNull();
   expect(pains.getByRole('button', { name: /编译环境缺少依赖/ })).toBeVisible();
@@ -162,14 +167,14 @@ it('includes engineering pains by default and filters them across stage details'
   );
   fireEvent.click(directory.getByRole('button', { name: /跨段\/未映射/ }));
   const unsegPains = within(screen.getByRole('region', { name: '痛点' }));
-  const includeUnsegEngineering = unsegPains.getByRole('checkbox', {
-    name: '包含工程责任方痛点',
+  const includeUnsegPlatform = unsegPains.getByRole('checkbox', {
+    name: '包含平台责任方痛点',
   });
-  expect(includeUnsegEngineering).not.toBeChecked();
+  expect(includeUnsegPlatform).not.toBeChecked();
   expect(unsegPains.getByText('0 项')).toBeVisible();
   expect(unsegPains.getByText('当前筛选下暂无痛点。')).toBeVisible();
 
-  fireEvent.click(includeUnsegEngineering);
+  fireEvent.click(includeUnsegPlatform);
   expect(unsegPains.getByText('1 项')).toBeVisible();
   expect(
     unsegPains.getByRole('button', { name: /工具脚本失败/ })
@@ -319,6 +324,9 @@ it('shows stage counts and matching details for an evaluated step', () => {
   const failureMessage = `${'dependency-check-failed/'.repeat(
     16
   )}\n编译器退出码：1`;
+  const timestamp = '2026-11-28T02:47:56+00:00';
+  const longJob = 'CodeCheck_precommit_'.repeat(15);
+  const invalidTimestamp = 'unrecognized-timestamp-'.repeat(15);
   const withRecommendations: CiJourneyProblem = {
     ...pain,
     recommendations: [
@@ -335,11 +343,30 @@ it('shows stage counts and matching details for an evaluated step', () => {
         job: 'CodeCheck_precommit',
         msg: failureMessage,
       },
+      {
+        n: 24173,
+        id: '24173',
+        pr: '12036',
+        t: timestamp,
+        stage: 'Compile',
+        job: longJob,
+        msg: null,
+      },
+      {
+        n: null,
+        id: 'third-party-run-'.repeat(15),
+        pr: null,
+        t: invalidTimestamp,
+        stage: 'Compile',
+        job: null,
+        msg: null,
+      },
     ],
     root: {
       ...pain.root,
-      status: 'known',
+      status: 'partial',
       cause: '构建镜像缺少编译依赖。',
+      guess: '镜像更新时可能漏装依赖。',
       evidence: ['日志显示依赖缺失'],
     },
     impact: { runs: 1, prs: 0, cross: ['段内份额 50%'] },
@@ -403,7 +430,8 @@ it('shows stage counts and matching details for an evaluated step', () => {
   fireEvent.click(card);
   const rootCause = within(pains).getByRole('region', { name: '根因分析' });
   expect(rootCause).toHaveTextContent('构建镜像缺少编译依赖。');
-  expect(rootCause).not.toHaveTextContent('根因已核');
+  expect(rootCause).toHaveTextContent('镜像更新时可能漏装依赖。');
+  expect(rootCause).not.toHaveTextContent('部分已核（含推测）');
   const recommendations = within(pains).getByRole('region', { name: '建议' });
   expect(within(recommendations).getAllByRole('listitem')).toHaveLength(2);
   expect(recommendations).toHaveTextContent('在构建镜像中补齐依赖。');
@@ -417,6 +445,12 @@ it('shows stage counts and matching details for an evaluated step', () => {
     within(records).getByRole('columnheader', { name: '触发时间' })
   ).toBeVisible();
   expect(within(records).getByRole('cell', { name: '11:31' })).toBeVisible();
+  expect(within(records).getByTitle(timestamp)).toHaveTextContent(
+    '2026/11/28 10:47'
+  );
+  expect(within(records).getByTitle(timestamp)).toHaveClass('truncate');
+  expect(within(records).getByTitle(invalidTimestamp)).toHaveClass('truncate');
+  expect(within(records).getByTitle(longJob)).toHaveClass('truncate');
   expect(
     within(records).getByRole('columnheader', { name: '失败任务' })
   ).toBeVisible();

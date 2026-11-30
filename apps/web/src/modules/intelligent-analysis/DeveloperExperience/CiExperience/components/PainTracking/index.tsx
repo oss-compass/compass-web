@@ -25,14 +25,12 @@ import {
   Steps,
   Table,
   Tag,
+  Tooltip,
   type InputRef,
 } from 'antd';
 import type { CiDimKey, CiPri, CiProblem, CiRepoKey } from '../../types';
-import {
-  DIM_NAME,
-  formatProblemEvidence,
-  getProblemRecommendations,
-} from '../../helpers';
+import { DIM_NAME, getProblemRecommendations } from '../../helpers';
+import CiEvidenceMarkdown from '../CiEvidenceMarkdown';
 import PainHandlingPanel, { OperatorField } from './PainHandlingPanel';
 import RunReviewTable, { usePainRunReviews } from './RunReviewTable';
 import ResponsiblePartyField from './ResponsiblePartyField';
@@ -56,11 +54,11 @@ type TrackingContextValue = {
   ready: boolean;
   loading: boolean;
   open: (problem: CiProblem) => void;
-  showAllProblems: () => void;
+  showProblems: (priority: CiPri) => void;
 };
 const TrackingContext = createContext<TrackingContextValue | null>(null);
 export const useCiPainListNavigation = () =>
-  useContext(TrackingContext)?.showAllProblems;
+  useContext(TrackingContext)?.showProblems;
 
 const getResponsibleParty = (problem: CiProblem, record?: TrackingRecord) =>
   record?.responsibleParty || problem.responsible_party?.trim() || '—';
@@ -187,9 +185,8 @@ const CiTrackingSteps: React.FC<{
 
 const PainInformation: React.FC<{
   problem: CiProblem;
-  scope: TrackingScope;
   responsiblePartyField: React.ReactNode;
-}> = ({ problem, scope, responsiblePartyField }) => {
+}> = ({ problem, responsiblePartyField }) => {
   const headingId = useId();
   const recommendations = getProblemRecommendations(problem);
   return (
@@ -197,19 +194,12 @@ const PainInformation: React.FC<{
       aria-labelledby={headingId}
       className="min-w-0 rounded-lg border border-rose-100 bg-rose-50/80 px-4 py-3"
     >
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={headingId} className="text-sm font-semibold text-rose-900">
-          痛点信息
-        </h2>
-        <span className="min-w-0 break-words text-xs text-rose-700">
-          {[scope.org, scope.repo].filter(Boolean).join(' / ')} · {scope.day} ·{' '}
-          {scope.workflow}
-        </span>
-      </header>
-      <div className="mt-2 break-words text-sm leading-relaxed text-rose-800">
-        <p className="font-semibold">{problem.kb}</p>
-        <p>{problem.title}</p>
-      </div>
+      <h2 id={headingId} className="text-sm font-semibold text-rose-900">
+        痛点信息
+      </h2>
+      <p className="mt-2 break-words text-sm leading-relaxed text-rose-800">
+        {problem.title}
+      </p>
       {responsiblePartyField}
       <details
         open={!problem.runs?.length}
@@ -226,7 +216,9 @@ const PainInformation: React.FC<{
           {problem.root.evidence?.length ? (
             <ul className="list-disc space-y-1 pl-5">
               {problem.root.evidence.map((item, index) => (
-                <li key={index}>{formatProblemEvidence(item)}</li>
+                <li key={index}>
+                  <CiEvidenceMarkdown evidence={item} />
+                </li>
               ))}
             </ul>
           ) : null}
@@ -264,7 +256,7 @@ export const CiPainTrackingProvider: React.FC<{
   repo,
   problems,
   activeDimension = null,
-  activePriority = null,
+  activePriority: externalPriority,
   onResetFilters,
   onProblemJump,
   children,
@@ -274,11 +266,21 @@ export const CiPainTrackingProvider: React.FC<{
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<CiProblem | null>(null);
   const [filter, setFilter] = useState<TrackingStatus | 'all'>('all');
+  const [listPriority, setListPriority] = useState<CiPri | null>(null);
+  const activePriority = listPriority ?? externalPriority;
+  const hasFilters = [activeDimension, activePriority, filter !== 'all'].some(
+    Boolean
+  );
   const listRef = useRef<HTMLElement>(null);
   const [listJump, setListJump] = useState(0);
-  const showAllProblems = () => {
+  const resetFilters = () => {
     onResetFilters?.();
+    setListPriority(null);
     setFilter('all');
+  };
+  const showProblems = (priority: CiPri) => {
+    resetFilters();
+    setListPriority(priority);
     setListJump((value) => value + 1);
   };
   useEffect(() => {
@@ -440,7 +442,7 @@ export const CiPainTrackingProvider: React.FC<{
 
   return (
     <TrackingContext.Provider
-      value={{ records, ready: Boolean(ready), loading, open, showAllProblems }}
+      value={{ records, ready: Boolean(ready), loading, open, showProblems }}
     >
       {children}
       <section
@@ -459,13 +461,10 @@ export const CiPainTrackingProvider: React.FC<{
             {activePriority ? (
               <SeverityBadge severity={activePriority} />
             ) : null}
-            {activeDimension || activePriority || filter !== 'all' ? (
+            {hasFilters ? (
               <button
                 type="button"
-                onClick={() => {
-                  onResetFilters?.();
-                  setFilter('all');
-                }}
+                onClick={resetFilters}
                 className="rounded text-sm text-blue-600 hover:underline focus-visible:outline-blue-600"
               >
                 重置筛选
@@ -520,7 +519,7 @@ export const CiPainTrackingProvider: React.FC<{
           loading={loading}
           size="middle"
           tableLayout="fixed"
-          scroll={{ x: 960 }}
+          scroll={{ x: 1300 }}
           pagination={{
             pageSize: 10,
             hideOnSinglePage: true,
@@ -543,18 +542,67 @@ export const CiPainTrackingProvider: React.FC<{
             {
               title: '问题',
               dataIndex: 'title',
-              render: (value: string, problem) => (
+              render: (description: string, problem) => (
                 <button
                   type="button"
                   onClick={() => open(problem)}
                   className="block w-full rounded text-left text-sm leading-6 text-slate-800 hover:text-blue-600 focus-visible:outline-blue-600"
                 >
-                  <span className="block font-medium">{problem.kb}</span>
-                  <span className="mt-1 line-clamp-2 text-slate-500">
-                    {value}
+                  <span className="line-clamp-2 break-words font-medium">
+                    {description}
+                  </span>
+                  <span
+                    className="mt-1 block truncate text-xs leading-5 text-slate-500"
+                    title={problem.kb}
+                  >
+                    {problem.kb}
                   </span>
                 </button>
               ),
+            },
+            {
+              title: '建议',
+              key: 'advice',
+              width: 360,
+              render: (_, problem) => {
+                const advice = getProblemRecommendations(problem).map(
+                  ({ action }) => action.trim()
+                );
+                return advice.length ? (
+                  <Tooltip
+                    title={
+                      <ol className="list-decimal space-y-1 pl-5">
+                        {advice.map((action, index) => (
+                          <li
+                            key={index}
+                            className="whitespace-pre-wrap break-words"
+                          >
+                            {action}
+                          </li>
+                        ))}
+                      </ol>
+                    }
+                    styles={{
+                      root: { maxWidth: 'min(520px, calc(100vw - 32px))' },
+                    }}
+                    trigger={['hover', 'focus']}
+                  >
+                    <span
+                      tabIndex={0}
+                      className="block text-sm leading-5 text-slate-600"
+                    >
+                      {advice.slice(0, 2).map((action, index) => (
+                        <span key={index} className="flex min-w-0 gap-1">
+                          <span className="shrink-0">{index + 1}.</span>
+                          <span className="truncate">{action}</span>
+                        </span>
+                      ))}
+                    </span>
+                  </Tooltip>
+                ) : (
+                  '—'
+                );
+              },
             },
             {
               title: '步骤',
@@ -628,7 +676,6 @@ export const CiPainTrackingProvider: React.FC<{
             {ready ? <CiTrackingSteps status={status} record={record} /> : null}
             <PainInformation
               problem={selected}
-              scope={scope}
               responsiblePartyField={
                 <ResponsiblePartyField
                   key={trackingProblemKey(selected)}

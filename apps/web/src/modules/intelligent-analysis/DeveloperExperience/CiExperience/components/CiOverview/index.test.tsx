@@ -51,4 +51,11 @@ it('shows the current scoring document in a collapsed QA section at the bottom o
 
   fireEvent.click(question);
   expect(question).toHaveAttribute('aria-expanded', 'false');
+
+  fireEvent.click(screen.getByRole('button', { name: '查看综合体验评分规则' }));
+  const dialog = within(
+    screen.getByRole('dialog', { name: '综合体验评分规则' })
+  );
+  expect(dialog.getByText('CI 综合体验评分 v1')).toBeInTheDocument();
+  expect(dialog.getByText(/总览按所选评分口径统计/)).toBeInTheDocument();
 });

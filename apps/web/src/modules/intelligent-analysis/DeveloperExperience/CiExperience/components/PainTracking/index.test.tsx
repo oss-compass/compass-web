@@ -24,6 +24,11 @@ import { fetchRunRuleReviews, savePainRunReview } from '../../ruleReviews';
 import { CiRuleReviewProvider } from '../RuleReviews';
 import { formatTrackingTime } from '../../../IssueContribution/components/PainTrackingModal/utils';
 
+jest.mock('react-markdown', () => ({
+  __esModule: true,
+  default: ({ children }: { children: string }) => children,
+}));
+
 jest.mock('./api', () => ({
   fetchTrackings: jest.fn(),
   saveTracking: jest.fn(),
@@ -136,6 +141,42 @@ beforeEach(() => {
   mockedFetch.mockResolvedValue({ items: [] });
 });
 
+it('previews two recommendations in the advice column and lists all on hover', async () => {
+  render(
+    page(scope.day, [
+      {
+        ...problem,
+        recommendations: [
+          { action: '检查执行环境' },
+          { action: '更新访问权限' },
+          { action: '重新运行检查' },
+        ],
+      },
+      { ...problem, kb: 'infra.other', title: '另一个痛点' },
+    ])
+  );
+  const problemRow = await screen.findByRole('row', {
+    name: /同一步骤多次失败 执行失败/,
+  });
+  expect(screen.getByRole('columnheader', { name: '建议' })).toBeVisible();
+  expect(
+    within(problemRow).getByRole('cell', { name: '同一步骤多次失败 执行失败' })
+  ).not.toHaveTextContent('检查执行环境');
+  const adviceCell = within(problemRow).getByRole('cell', {
+    name: '1. 检查执行环境 2. 更新访问权限',
+  });
+  expect(adviceCell).not.toHaveTextContent('重新运行检查');
+  fireEvent.mouseEnter(within(adviceCell).getByText('检查执行环境'));
+  const tooltip = await screen.findByRole('tooltip');
+  const list = within(tooltip).getByRole('list');
+  expect(list).toHaveClass('list-decimal');
+  expect(
+    within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+  ).toEqual(['检查执行环境', '更新访问权限', '重新运行检查']);
+});
+
 const openModal = async () => {
   await act(async () => {
     await Promise.resolve();
@@ -168,8 +209,17 @@ it('shows legacy and structured evidence in the pain management dialog', async (
   await openModal();
 
   const modal = within(await screen.findByRole('dialog', { name: '痛点管理' }));
+  const information = within(modal.getByRole('region', { name: '痛点信息' }));
+  expect(information.getByText(reportProblem.title)).toBeInTheDocument();
+  expect(information.queryByText(reportProblem.kb)).not.toBeInTheDocument();
+  expect(
+    information.queryByText(
+      `${scope.org} / ${scope.repo} · ${scope.day} · ${scope.workflow}`
+    )
+  ).not.toBeInTheDocument();
   expect(modal.getByText('历史证据文本')).toBeInTheDocument();
-  expect(modal.getByText('编译 · L42：缺少构建依赖')).toBeInTheDocument();
+  expect(modal.getByText('编译 · L42：')).toBeInTheDocument();
+  expect(modal.getByText('缺少构建依赖')).toBeInTheDocument();
 });
 
 it('changes the responsible party before the rule reviews are complete', async () => {
@@ -178,7 +228,7 @@ it('changes the responsible party before the rule reviews are complete', async (
     data: {
       problemKey: trackingProblemKey(original),
       status: 'pending',
-      responsibleParty: '平台',
+      responsibleParty: '基础设施团队',
       revision: 1,
       updatedAt: '2026-09-15T10:00:00Z',
       history: [],
@@ -195,7 +245,7 @@ it('changes the responsible party before the rule reviews are complete', async (
   const choices = within(
     await screen.findByRole('radiogroup', { name: '新责任方' })
   );
-  expect(choices.getAllByRole('radio')).toHaveLength(3);
+  expect(choices.getAllByRole('radio')).toHaveLength(4);
   expect(choices.getByRole('radio', { name: '开发者' })).toBeInTheDocument();
   expect(choices.getByRole('radio', { name: '业务团队' })).toBeChecked();
   fireEvent.click(choices.getByRole('radio', { name: '平台' }));
@@ -209,21 +259,23 @@ it('changes the responsible party before the rule reviews are complete', async (
     target: { value: '张三' },
   });
   fireEvent.click(editParty);
-  fireEvent.click(await screen.findByRole('radio', { name: '平台' }));
-  expect(await responsibility.findByText('平台')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('radio', { name: '基础设施团队' }));
+  expect(await responsibility.findByText('基础设施团队')).toBeInTheDocument();
   await waitFor(() =>
     expect(editParty).toHaveAttribute('aria-expanded', 'false')
   );
   expect(mockedSave).toHaveBeenCalledWith(
     expect.objectContaining({
       type: 'change_responsible_party',
-      responsibleParty: '平台',
+      responsibleParty: '基础设施团队',
       operator: '张三',
       revision: 0,
     })
   );
   fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
-  expect(await screen.findByRole('cell', { name: '平台' })).toBeInTheDocument();
+  expect(
+    await screen.findByRole('cell', { name: '基础设施团队' })
+  ).toBeInTheDocument();
 });
 
 it('asks for the submitter, then all run reviews, then an explicit overall conclusion', async () => {
@@ -494,7 +546,7 @@ it('does not treat a read failure as pending and allows retry', async () => {
     })[0]
   ).toBeDisabled();
   fireEvent.click(
-    screen.getByRole('button', { name: '执行失败 同一步骤多次失败' })
+    screen.getByRole('button', { name: '同一步骤多次失败 执行失败' })
   );
   const details = screen.getByRole('dialog');
   expect(details).toHaveTextContent('同一步骤多次失败');
@@ -728,16 +780,16 @@ it('filters the unified list, resets filters and opens full descriptions or the 
   const legacyRow = screen.getByRole('row', { name: /后端效率问题/ });
   expect(within(legacyRow).getAllByRole('cell', { name: '—' })).toHaveLength(2);
   fireEvent.click(
-    screen.getByRole('button', { name: /另一问题 后端效率问题/ })
+    screen.getByRole('button', { name: /后端效率问题 另一问题/ })
   );
   expect(screen.getByRole('dialog')).toHaveTextContent('后端效率问题');
   expect(mockedSave).not.toHaveBeenCalled();
 });
 
-it('jumps to the full pain list and clears dimension, priority and status filters', async () => {
+it('jumps to the pain list filtered by the selected priority', async () => {
   const JumpButton = () => {
-    const showAllProblems = useCiPainListNavigation();
-    return <button onClick={showAllProblems}>查看全部痛点</button>;
+    const showProblems = useCiPainListNavigation();
+    return <button onClick={() => showProblems?.('P1')}>查看 P1 痛点</button>;
   };
   const Wrapper = () => {
     const [dimension, setDimension] = React.useState<'stability' | null>(
@@ -776,16 +828,16 @@ it('jumps to the full pain list and clears dimension, priority and status filter
   fireEvent.mouseDown(screen.getByRole('combobox'));
   fireEvent.click(await screen.findByText('已修复（0）'));
   expect(list).not.toHaveTextContent(problem.title);
-  fireEvent.click(screen.getByRole('button', { name: '查看全部痛点' }));
-  expect(list).toHaveTextContent(problem.title);
+  fireEvent.click(screen.getByRole('button', { name: '查看 P1 痛点' }));
+  expect(list).not.toHaveTextContent(problem.title);
   expect(list).toHaveTextContent('另一个维度的痛点');
   expect(scrollIntoView).toHaveBeenCalledWith({
     behavior: 'smooth',
     block: 'start',
   });
-  expect(
-    screen.queryByRole('button', { name: '重置筛选' })
-  ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '查看全部痛点' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看 P1 痛点' }));
   expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
+  expect(list).toHaveTextContent(problem.title);
+  expect(list).toHaveTextContent('另一个维度的痛点');
 });
