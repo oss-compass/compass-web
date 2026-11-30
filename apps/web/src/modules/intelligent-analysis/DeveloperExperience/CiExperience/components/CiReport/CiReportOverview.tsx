@@ -117,7 +117,7 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
                   type="button"
                   aria-controls="ci-report-problems"
                   onClick={() => showProblems?.(priority)}
-                  className="rounded-lg hover:ring-1 hover:ring-sky-300 focus-visible:outline-blue-600"
+                  className="inline-flex items-center rounded-lg hover:ring-1 hover:ring-sky-400 focus-visible:outline-blue-600"
                 >
                   <SeverityBadge severity={priority} count={count} />
                 </button>
