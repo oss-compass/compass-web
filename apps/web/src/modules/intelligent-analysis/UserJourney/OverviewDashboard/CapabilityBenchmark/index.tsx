@@ -310,6 +310,20 @@ const CapabilityBenchmarkOverview: React.FC<CapabilityBenchmarkProps> = ({
   }
 
   const total = data.totalScoreResult;
+  const comparisonItems = [
+    {
+      key: 'lead',
+      count: total.lead,
+      repos: total.leadRepos,
+      result: '优于',
+    },
+    {
+      key: 'lag',
+      count: total.lag,
+      repos: total.lagRepos,
+      result: '落后于',
+    },
+  ];
   const totalItems = [
     { key: 'lead' as const, label: '领先仓数', value: total.lead },
     { key: 'tie' as const, label: '持平仓数', value: total.tie },
@@ -335,27 +349,33 @@ const CapabilityBenchmarkOverview: React.FC<CapabilityBenchmarkProps> = ({
           ))}
         </div>
         <div className="capability-summary-box">
-          总结：当前在
-          {total.leadRepos.length ? (
-            total.leadRepos.slice(0, 8).map((repo) => (
-              <span key={repo} className="capability-repo-tag lead">
-                {repo}
-              </span>
-            ))
-          ) : (
-            <span className="capability-muted"> 无 </span>
-          )}
-          等仓库评分优于竞品，在
-          {total.lagRepos.length ? (
-            total.lagRepos.slice(0, 8).map((repo) => (
-              <span key={repo} className="capability-repo-tag lag">
-                {repo}
-              </span>
-            ))
-          ) : (
-            <span className="capability-muted"> 无 </span>
-          )}
-          等仓库评分落后竞品。
+          总结：
+          {total.lead === 0 && total.lag === 0
+            ? total.tie > 0
+              ? '已完成评分对比的仓库均与竞品持平'
+              : '暂无可对比的仓库综合体验评分'
+            : comparisonItems.map(({ key, count, repos, result }, index) => (
+                <React.Fragment key={key}>
+                  {index > 0 ? '，' : ''}
+                  {count === 0 ? (
+                    `暂无仓库评分${result}竞品`
+                  ) : (
+                    <>
+                      {repos.slice(0, 8).map((repo) => (
+                        <span
+                          key={repo}
+                          className={`capability-repo-tag ${key}`}
+                        >
+                          {repo}
+                        </span>
+                      ))}
+                      {repos.length ? '等' : `${count} 个`}
+                      仓库评分{result}竞品
+                    </>
+                  )}
+                </React.Fragment>
+              ))}
+          。
         </div>
       </div>
 

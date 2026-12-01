@@ -62,6 +62,38 @@ describe('PainIssueTable with overview slim Issue data', () => {
   });
 });
 
+describe('PainIssueTable report advice', () => {
+  it.each([['建议在标题中添加 [Bug] 前缀。'], [undefined]])(
+    'shows the reason and any advice in the tooltip (%s)',
+    async (advice) => {
+      const reason = 'Issue 标题未声明类型。';
+      render(
+        <PainIssueTable
+          issues={[
+            { number: '328', score: 60, metric_code: '', reason, advice },
+          ]}
+          pagination={false}
+        />
+      );
+
+      expect(
+        screen.getByRole('columnheader', { name: '低分原因/改进建议' })
+      ).toBeInTheDocument();
+      const cell = screen.getByRole('cell', { name: reason });
+      if (advice) expect(cell).not.toHaveTextContent(advice);
+
+      fireEvent.mouseOver(within(cell).getByText(reason));
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip).toHaveTextContent(reason);
+      if (advice) {
+        expect(tooltip).toHaveTextContent(advice);
+      } else {
+        expect(tooltip).not.toHaveTextContent('改进建议');
+      }
+    }
+  );
+});
+
 describe('PainIssueTable independent review operations', () => {
   it('keeps selections over the rerun limit and allows the user to deselect down to the limit', () => {
     const issues = Array.from({ length: 2001 }, (_, index) => ({

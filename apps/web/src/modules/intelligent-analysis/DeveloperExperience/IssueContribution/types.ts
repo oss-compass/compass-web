@@ -93,6 +93,7 @@ export type IssueReportPainIssue = {
   metric_code: string;
   /** slim 模式下不下发 */
   reason?: string;
+  advice?: string;
   /** slim 模式下不下发 */
   evidence?: IssueReportPainIssueEvidence[];
   /** 总览跨周期合并后，该 Issue 最后出现的报告来源。 */

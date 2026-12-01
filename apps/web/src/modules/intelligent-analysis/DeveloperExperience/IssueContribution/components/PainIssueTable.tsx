@@ -731,6 +731,7 @@ const IssueSummaryCells: React.FC<{ issue: IssueReportPainIssue }> = ({
   const issuePriority = resolvePainIssuePriority(issue.priority, rawIssueScore);
   const priorityMeta = getPainIssuePriorityMeta(issuePriority);
   const sortedEvidence = sortEvidenceByTime(issue.evidence);
+  const advice = issue.advice?.trim();
   return (
     <>
       <td className="border-b border-slate-100 px-3 py-2.5">
@@ -821,21 +822,36 @@ const IssueSummaryCells: React.FC<{ issue: IssueReportPainIssue }> = ({
       <td className="border-b border-slate-100 px-3 py-2.5 align-top leading-5 text-slate-600">
         <Tooltip
           title={
-            <div className="flex w-[420px] max-w-[72vw] items-start gap-2">
-              <span className="mt-0.5 shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
-                原因
-              </span>
-              <div className="min-w-0 break-words text-[12px] leading-5 text-slate-700">
-                {issue.reason || '—'}
+            <div className="w-[420px] max-w-[72vw] space-y-2">
+              <div className="flex items-start gap-2">
+                <span className="mt-0.5 shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                  低分原因
+                </span>
+                <div className="min-w-0 whitespace-pre-wrap break-words text-[12px] leading-5 text-slate-700">
+                  {issue.reason || '—'}
+                </div>
               </div>
+              {advice ? (
+                <div className="flex items-start gap-2">
+                  <span className="mt-0.5 shrink-0 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+                    改进建议
+                  </span>
+                  <div className="min-w-0 whitespace-pre-wrap break-words text-[12px] leading-5 text-slate-700">
+                    {advice}
+                  </div>
+                </div>
+              ) : null}
             </div>
           }
           placement="topLeft"
+          trigger={['hover', 'focus']}
           color="#ffffff"
           overlayStyle={{ maxWidth: 480 }}
           overlayInnerStyle={{ padding: 12 }}
         >
-          <div className="line-clamp-2 break-words">{issue.reason || '—'}</div>
+          <div className="line-clamp-2 break-words" tabIndex={0}>
+            {issue.reason || '—'}
+          </div>
         </Tooltip>
       </td>
       <td className="border-b border-slate-100 px-3 py-2.5 align-top">
@@ -1856,7 +1872,7 @@ const PainIssueTableHead: React.FC<{
       <th
         className={`border-b border-slate-200 px-3 py-2 text-left text-[11px] font-semibold text-slate-500 ${layout.reason}`}
       >
-        低分原因
+        低分原因/改进建议
       </th>
       <th
         className={`border-b border-slate-200 px-3 py-2 text-left text-[11px] font-semibold text-slate-500 ${layout.evidence}`}
