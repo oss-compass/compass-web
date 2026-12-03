@@ -40,9 +40,11 @@ jest.mock(
       return (
         <select
           aria-label={label}
-          value={value}
+          value={value ?? ''}
+          disabled={!options.length}
           onChange={(e) => onChange?.(e.target.value)}
         >
+          {value === undefined ? <option value="" hidden /> : null}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -122,27 +124,47 @@ it('shows the newest full dates first and stores the selected day in the URL', (
   );
 });
 
-it('selects a weekly report separately from a daily report on the same date', () => {
-  const week = { week_start: '2026-11-02', week_end: '2026-11-08' };
-  (useCiReportPageQuery as jest.Mock).mockImplementation((_repo, period) => ({
-    data: {
-      ...current,
-      available_weeks: [week],
-      ...(period === 'week:2026-11-02'
-        ? { selected_day: week.week_start, selected_week: week }
-        : {}),
-    },
-    isLoading: false,
-  }));
+it('switches between daily dates and weekly ranges and renders the selected report', () => {
+  const weeks = [
+    { week_start: '2026-10-26', week_end: '2026-11-01' },
+    { week_start: '2026-11-02', week_end: '2026-11-08' },
+  ];
+  (useCiReportPageQuery as jest.Mock).mockImplementation((_repo, period) => {
+    const week = weeks.find((entry) => period === `week:${entry.week_start}`);
+    return {
+      data: {
+        ...current,
+        available_weeks: weeks,
+        ...(week && {
+          selected_day: week.week_start,
+          selected_week: week,
+          journey: { boards: { [week.week_start]: { scores: { total: 86 } } } },
+        }),
+        ...(!week &&
+          current.available_days.includes(period) && { selected_day: period }),
+      },
+      isLoading: false,
+    };
+  });
   router.query = { repo: 'runtime', day: '2026-11-02' };
   const { rerender } = render(<CiExperience />);
-  const select = screen.getByRole('combobox', { name: '日期' });
-  expect(
-    within(select).getByRole('option', {
-      name: '周报 2026-11-02 至 2026-11-08',
-    })
-  ).toHaveValue('week:2026-11-02');
-  fireEvent.change(select, { target: { value: 'week:2026-11-02' } });
+  const periodSelect = screen.getByRole('combobox', { name: '周期' });
+  const dateSelect = screen.getByRole('combobox', { name: '日期' });
+  const dateLabels = () =>
+    within(dateSelect)
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+  expect(screen.getAllByRole('combobox').slice(-2)).toEqual([
+    periodSelect,
+    dateSelect,
+  ]);
+  expect(periodSelect).toHaveValue('day');
+  expect(dateLabels()).toEqual(['2026-11-03', '2026-11-02']);
+  expect(screen.getByTestId('report')).toHaveTextContent(
+    'runtime:2026-11-02:71'
+  );
+
+  fireEvent.change(periodSelect, { target: { value: 'week' } });
   expect(router.push).toHaveBeenLastCalledWith(
     { pathname: '/report', query: { repo: 'runtime', week: '2026-11-02' } },
     undefined,
@@ -155,17 +177,79 @@ it('selects a weekly report separately from a daily report on the same date', ()
     'week:2026-11-02',
     true
   );
-  expect(screen.getByRole('combobox', { name: '日期' })).toHaveValue(
-    'week:2026-11-02'
+  expect(periodSelect).toHaveValue('week');
+  expect(dateSelect).toHaveValue('2026-11-02');
+  expect(dateLabels()).toEqual([
+    '2026-11-02 至 2026-11-08',
+    '2026-10-26 至 2026-11-01',
+  ]);
+  expect(screen.getByTestId('report')).toHaveTextContent(
+    'runtime:2026-11-02:86'
   );
-  fireEvent.change(screen.getByRole('combobox', { name: '日期' }), {
-    target: { value: '2026-11-02' },
-  });
+
+  fireEvent.change(dateSelect, { target: { value: '2026-10-26' } });
   expect(router.push).toHaveBeenLastCalledWith(
-    { pathname: '/report', query: { repo: 'runtime', day: '2026-11-02' } },
+    { pathname: '/report', query: { repo: 'runtime', week: '2026-10-26' } },
     undefined,
     { shallow: true }
   );
+  router.query = { repo: 'runtime', week: '2026-10-26' };
+  rerender(<CiExperience />);
+  expect(screen.getByTestId('report')).toHaveTextContent(
+    'runtime:2026-10-26:86'
+  );
+
+  fireEvent.change(periodSelect, { target: { value: 'day' } });
+  expect(router.push).toHaveBeenLastCalledWith(
+    { pathname: '/report', query: { repo: 'runtime', day: '2026-11-03' } },
+    undefined,
+    { shallow: true }
+  );
+});
+
+it('keeps the period selector available when the repository has no weekly reports', () => {
+  router.query = { repo: 'runtime', day: '2026-11-02' };
+  const { rerender } = render(<CiExperience />);
+  const periodSelect = screen.getByRole('combobox', { name: '周期' });
+  const query = { repo: 'runtime', period: 'week' };
+  fireEvent.change(periodSelect, { target: { value: 'week' } });
+  expect(router.push).toHaveBeenLastCalledWith(
+    { pathname: '/report', query },
+    undefined,
+    { shallow: true }
+  );
+  router.query = query;
+  rerender(<CiExperience />);
+  expect(periodSelect).toHaveValue('week');
+  expect(screen.getByRole('combobox', { name: '日期' })).toBeDisabled();
+  expect(screen.getByText('该仓库暂无周报')).toBeInTheDocument();
+  expect(screen.queryByTestId('report')).not.toBeInTheDocument();
+  fireEvent.change(periodSelect, { target: { value: 'day' } });
+  expect(router.push).toHaveBeenLastCalledWith(
+    { pathname: '/report', query: { repo: 'runtime', day: '2026-11-03' } },
+    undefined,
+    { shallow: true }
+  );
+});
+
+it('defaults to the weekly view when a repository only has weekly reports', () => {
+  const week = { week_start: '2026-11-02', week_end: '2026-11-08' };
+  (useCiReportPageQuery as jest.Mock).mockReturnValue({
+    data: {
+      ...current,
+      available_days: [],
+      available_weeks: [week],
+      selected_day: week.week_start,
+      selected_week: week,
+    },
+    isLoading: false,
+  });
+  render(<CiExperience />);
+  expect(screen.getByRole('combobox', { name: '周期' })).toHaveValue('week');
+  expect(screen.getByRole('combobox', { name: '日期' })).toHaveValue(
+    week.week_start
+  );
+  expect(screen.getByTestId('report')).toBeInTheDocument();
 });
 
 it('resets the date for a new repository and restores it on browser back navigation', () => {

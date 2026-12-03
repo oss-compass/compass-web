@@ -1,26 +1,37 @@
 import React from 'react';
 import type { CiRepoKey } from '../types';
-import type { CiCatalogEntry, CiReportWeek } from '../api';
-import LabeledReportSelect from '../../components/LabeledReportSelect';
+import type { CiCatalogEntry } from '../api';
+import LabeledReportSelect, {
+  type ReportSelectOption,
+} from '../../components/LabeledReportSelect';
+
+export type CiReportPeriod = 'day' | 'week';
 
 type CiControlsProps = {
   repo: CiRepoKey;
   catalog: CiCatalogEntry[];
   onRepoChange: (repo: CiRepoKey) => void;
-  day: string;
-  days: string[];
-  weeks?: CiReportWeek[];
-  onDayChange: (day: string) => void;
+  period: CiReportPeriod;
+  onPeriodChange: (period: CiReportPeriod) => void;
+  date?: string;
+  dates: ReportSelectOption[];
+  onDateChange: (date: string) => void;
 };
+
+const periodOptions: { value: CiReportPeriod; label: string }[] = [
+  { value: 'week', label: '周' },
+  { value: 'day', label: '日' },
+];
 
 const CiControls: React.FC<CiControlsProps> = ({
   repo,
   catalog,
   onRepoChange,
-  day,
-  days,
-  weeks = [],
-  onDayChange,
+  period,
+  onPeriodChange,
+  date,
+  dates,
+  onDateChange,
 }) => (
   <div className="flex flex-wrap items-center gap-2">
     <LabeledReportSelect
@@ -42,21 +53,21 @@ const CiControls: React.FC<CiControlsProps> = ({
       minWidth={130}
     />
     <LabeledReportSelect
+      label="周期"
+      value={period}
+      options={periodOptions}
+      onChange={(value) => {
+        if (value === 'week' || value === 'day') onPeriodChange(value);
+      }}
+      minWidth={62}
+    />
+    <LabeledReportSelect
       label="日期"
-      value={day}
-      onChange={onDayChange}
-      options={[
-        ...[...weeks]
-          .sort((a, b) => b.week_start.localeCompare(a.week_start))
-          .map(({ week_start, week_end }) => ({
-            value: `week:${week_start}`,
-            label: `周报 ${week_start} 至 ${week_end}`,
-          })),
-        ...[...days]
-          .sort((a, b) => b.localeCompare(a))
-          .map((d) => ({ value: d, label: d })),
-      ]}
-      minWidth={day.startsWith('week:') ? 245 : 130}
+      value={date}
+      onChange={onDateChange}
+      options={dates}
+      placeholder={dates.length ? '请选择' : '暂无可用日期'}
+      minWidth={period === 'week' ? 215 : 130}
     />
   </div>
 );

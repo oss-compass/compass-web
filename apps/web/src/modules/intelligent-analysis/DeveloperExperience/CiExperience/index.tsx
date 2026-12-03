@@ -1,12 +1,42 @@
 import React, { useCallback } from 'react';
 import { useRouter } from 'next/router';
+import type { CiReportPageResponse } from './api';
 import { repoKeyToQuery } from './helpers';
 import type { CiRepoKey } from './types';
 import { useCiReportPageQuery } from './queries';
 import ExperienceBackLink from '../components/ExperienceBackLink';
-import CiControls from './components/CiControls';
+import CiControls, { type CiReportPeriod } from './components/CiControls';
 import CiReport from './components/CiReport';
 import CiDataState from './components/CiDataState';
+
+const getDateSelection = (
+  report: CiReportPageResponse | undefined,
+  requestedPeriod: string | string[] | undefined
+) => {
+  const loadedPeriod = report?.selected_week ? 'week' : 'day';
+  const period: CiReportPeriod =
+    requestedPeriod === 'week' || requestedPeriod === 'day'
+      ? requestedPeriod
+      : loadedPeriod;
+  const options = {
+    day: (report?.available_days ?? []).map((date) => ({
+      value: date,
+      label: date,
+    })),
+    week: (report?.available_weeks ?? []).map(({ week_start, week_end }) => ({
+      value: week_start,
+      label: `${week_start} 至 ${week_end}`,
+    })),
+  };
+  for (const dates of Object.values(options)) {
+    dates.sort((left, right) => right.value.localeCompare(left.value));
+  }
+  const date = period === loadedPeriod ? report?.selected_day : undefined;
+  const dates = options[period];
+  const reportName = period === 'week' ? '周报' : '日报';
+  const emptyText = `${dates.length ? '所选日期' : '该仓库'}暂无${reportName}`;
+  return { period, date, dates, options, emptyText };
+};
 
 const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
   const router = useRouter();
@@ -24,16 +54,25 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
     requestedWeek ? `week:${requestedWeek}` : requestedDay || undefined,
     router.isReady && supportedOrg
   );
-  const catalog = reportQuery.data?.catalog;
-  const availableRepo = catalog?.some(
-    (entry) => entry.repo === reportQuery.data?.repo
-  )
-    ? reportQuery.data!.repo
+  const report = reportQuery.data;
+  const catalog = report?.catalog;
+  const repo = report?.repo;
+  const availableRepo = catalog?.some((entry) => entry.repo === repo)
+    ? repo
     : null;
-  const data = reportQuery.data?.dataset;
-  const journey = reportQuery.data?.journey;
-  const day = reportQuery.data?.selected_day ?? '';
-  const week = reportQuery.data?.selected_week;
+  const data = report?.dataset;
+  const journey = report?.journey;
+  const week = report?.selected_week;
+  const {
+    period,
+    date: selectedDate,
+    dates,
+    options: dateOptions,
+    emptyText: periodEmptyText,
+  } = getDateSelection(
+    report,
+    requestedWeek ? 'week' : requestedDay ? 'day' : router.query.period
+  );
 
   const handleRepoChange = useCallback(
     (next: CiRepoKey) => {
@@ -44,6 +83,7 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
             ...router.query,
             day: undefined,
             week: undefined,
+            period: undefined,
             repo: repoKeyToQuery(next),
           },
         },
@@ -54,17 +94,16 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
     [router]
   );
 
-  const handleDayChange = useCallback(
-    (next: string) => {
+  const selectReport = useCallback(
+    (nextPeriod: CiReportPeriod, nextDate?: string) => {
       void router.push(
         {
           pathname: router.pathname,
           query: {
             ...router.query,
-            day: next.startsWith('week:') ? undefined : next,
-            week: next.startsWith('week:')
-              ? next.slice('week:'.length)
-              : undefined,
+            day: nextPeriod === 'day' ? nextDate : undefined,
+            week: nextPeriod === 'week' ? nextDate : undefined,
+            period: nextDate ? undefined : nextPeriod,
           },
         },
         undefined,
@@ -76,34 +115,40 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
 
   const error = supportedOrg ? reportQuery.error : null;
   const loading = supportedOrg && (!router.isReady || reportQuery.isLoading);
-  const unavailable = !supportedOrg || !availableRepo;
+  const unavailable =
+    !supportedOrg || !availableRepo || !data || !journey || !selectedDate;
+  const emptyText =
+    hasRequestedRepo && !availableRepo
+      ? '该仓库暂无 CI 报告数据'
+      : availableRepo && !selectedDate
+      ? periodEmptyText
+      : undefined;
 
   return (
     <div className="min-h-full bg-[linear-gradient(180deg,#f8fbff_0%,#eef3fb_100%)]">
       <div className="flex min-h-full flex-col gap-5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ExperienceBackLink org={org} module="ci" />
-          {catalog && data && availableRepo ? (
+          {catalog && availableRepo ? (
             <CiControls
               repo={availableRepo}
               catalog={catalog}
               onRepoChange={handleRepoChange}
-              day={week ? `week:${week.week_start}` : day}
-              days={reportQuery.data!.available_days}
-              weeks={reportQuery.data!.available_weeks}
-              onDayChange={handleDayChange}
+              period={period}
+              onPeriodChange={(next) =>
+                selectReport(next, dateOptions[next][0]?.value)
+              }
+              date={selectedDate ?? undefined}
+              dates={dates}
+              onDateChange={(next) => selectReport(period, next)}
             />
           ) : null}
         </div>
-        {loading || error || unavailable || !data || !journey || !day ? (
+        {loading || error || unavailable ? (
           <CiDataState
             loading={loading}
             error={error}
-            emptyText={
-              hasRequestedRepo && !availableRepo
-                ? '该仓库暂无 CI 报告数据'
-                : undefined
-            }
+            emptyText={emptyText}
             onRetry={() => {
               void reportQuery.refetch();
             }}
@@ -114,14 +159,14 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
               data.org,
               availableRepo,
               data.workflow,
-              day,
+              selectedDate,
               Boolean(week),
             ])}
             data={data}
-            context={reportQuery.data?.report_context?.boards[day]}
+            context={report?.report_context?.boards[selectedDate]}
             journey={journey}
-            repo={availableRepo!}
-            day={day}
+            repo={availableRepo}
+            day={selectedDate}
             week={week ?? undefined}
             org={data.org || org}
           />
