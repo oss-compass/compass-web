@@ -37,3 +37,10 @@ export const getCiMetricCalculation = (metric: CiMetricDefinition) =>
     : metric.calculation;
 
 export const ciMetricCommonRules = definitions.commonRules;
+
+export const ciMetricPeriodText = (text: string, weekly: boolean) =>
+  weekly
+    ? text
+        .replace(/截至当天的 7 天内/g, '观测周内')
+        .replace(/当天|当日|自然日/g, '观测周')
+    : text;

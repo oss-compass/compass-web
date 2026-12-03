@@ -2,6 +2,11 @@ import React from 'react';
 import ExperienceScoreRulePopoverTrigger from '../../../UserJourney/components/ExperienceScoreRulePopoverTrigger';
 import ScoreRuleTable from '../../../UserJourney/components/ScoreRuleTable';
 import { CI_SCORING_VERSION, ciScoringVersionLabel } from '../scoreVersion';
+import {
+  ciMetricPeriodText,
+  getCiMetricCalculation,
+  getCiMetricDefinition,
+} from '../metricDescriptions';
 
 const bands = [
   ['0 个', '极致体验', '95–100'],
@@ -11,12 +16,28 @@ const bands = [
   ['阶段完全阻塞', '完全阻塞', '0'],
 ];
 
+const inverseRate = '100 − 比例百分数';
+const durationBaseline = '按下方历史耗时基线换算';
+const executionStages = '构建准备至真机验证';
+
 const stageMetrics = [
-  ['触发确认', '触发失败率、确认时延、无确认回帖率'],
-  ['构建准备至真机验证', '阶段失败率、阶段耗时'],
-  ['结果反馈', '代码失败首次反馈耗时、失败告知覆盖率'],
-  ['修复重试', '重复执行机时占比、重试再失败率、修复耗时'],
-];
+  ['触发确认', '触发失败率（含启动失败）', inverseRate],
+  ['触发确认', '确认时延中位', durationBaseline],
+  ['触发确认', '无确认回帖率', inverseRate],
+  [executionStages, '阶段失败率（全车道）', inverseRate],
+  [executionStages, '阶段耗时中位', durationBaseline],
+  ['触发确认及执行阶段', '平台及待定失败率', inverseRate],
+  ['结果反馈', '首次失败反馈时延', durationBaseline],
+  ['结果反馈', '失败告知覆盖率', '覆盖率百分数'],
+  ['修复重试', '重复执行机时占比', inverseRate],
+  ['修复重试', '重试再失败率(滚动 7 日)', inverseRate],
+  ['修复重试', '失败修复时长（近 7 日中位数）', durationBaseline],
+].map(([stage, label, scoreRule]) => ({
+  stage,
+  label,
+  scoreRule,
+  metric: getCiMetricDefinition(label),
+}));
 
 const grades = [
   ['A', '90–100'],
@@ -28,9 +49,13 @@ const grades = [
 
 type CiScoreRuleProps = {
   version: string;
+  weekly?: boolean;
 };
 
-export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({ version }) => (
+export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
+  version,
+  weekly = false,
+}) => (
   <div className="w-full space-y-6 text-[13px] leading-6 text-slate-700">
     <div>
       <div className="text-sm font-semibold text-slate-900">
@@ -62,7 +87,9 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({ version }) => (
               ))}
             </ScoreRuleTable>
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-              在同一仓库、流水线和观测日内，每个归段痛点计一次。待确认和有效痛点计入，已判无效和未映射到单一阶段的痛点跳过。
+              {weekly
+                ? '在同一仓库、流水线和观测周内，按周报提交的痛点计分，每个归段痛点计一次。'
+                : '在同一仓库、流水线和观测日内，每个归段痛点计一次。待确认和有效痛点计入，已判无效和未映射到单一阶段的痛点跳过。'}
             </p>
           </div>
           <div className="space-y-2">
@@ -83,28 +110,59 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({ version }) => (
             二、阶段指标说明
           </h3>
           <p>
-            日报按阶段提供 0–100
-            分的指标得分，各有效指标等权。比例类按达标比例或失败比例换算，耗时类按各指标的历史基线换算。
+            {weekly ? '周报使用整周样本，' : '日报'}按阶段提供 0–100
+            分的指标得分，各有效指标等权。比例百分数按 0–100 取值，例如失败率为
+            5% 时，指标得分为 95。
           </p>
-          <ScoreRuleTable headers={['适用阶段', '参与计分的指标']}>
-            {stageMetrics.map(([stage, metrics]) => (
-              <tr key={stage}>
-                <td className="whitespace-nowrap px-4 py-2.5 font-medium text-slate-800">
-                  {stage}
-                </td>
-                <td className="px-4 py-2.5">{metrics}</td>
-              </tr>
-            ))}
+          <ScoreRuleTable
+            headers={['适用阶段', '指标', '指标描述', '计算方式', '指标得分']}
+          >
+            {stageMetrics.map(({ stage, label, scoreRule, metric }) =>
+              metric ? (
+                <tr key={label} className="align-top">
+                  <td className="min-w-[7rem] px-4 py-2.5">{stage}</td>
+                  <th
+                    scope="row"
+                    className="min-w-[9rem] px-4 py-2.5 font-medium text-slate-800"
+                  >
+                    {label}
+                  </th>
+                  <td className="min-w-[10rem] px-4 py-2.5">
+                    {ciMetricPeriodText(metric.description, weekly)}
+                  </td>
+                  <td className="min-w-[12rem] whitespace-pre-line px-4 py-2.5">
+                    {ciMetricPeriodText(getCiMetricCalculation(metric), weekly)}
+                  </td>
+                  <td className="min-w-[8rem] px-4 py-2.5">{scoreRule}</td>
+                </tr>
+              ) : null
+            )}
           </ScoreRuleTable>
-          <p>历史日报回算采用可核实的指标记录，缺测项跳过。</p>
+          <p>
+            触发确认在触发失败率与平台及待定失败率中选一项。执行阶段在阶段失败率与平台及待定失败率中选一项。
+          </p>
+          <p>
+            <strong>历史耗时基线</strong>
+            {weekly
+              ? '使用报告生成方提供的同口径历史周度基线。用本周的指标值除以该基线，'
+              : '取同一指标此前最多 28 个观测日的中位数。用报告日的指标值除以该基线，'}
+            比值 0.8、1、2、2.5 分别对应 100、80、20、0
+            分，中间按线性插值计算。比值低于 0.8 得 100 分，高于 2.5 得 0 分。
+          </p>
+          <p>
+            分母为零、缺少有效基线或没有样本时，该指标记为缺测，跳过计分。
+            {weekly ? null : '历史日报回算采用可核实的指标记录。'}
+          </p>
         </section>
         <section className="space-y-3">
           <h3 className="text-[13px] font-semibold text-slate-900">
             三、综合得分计算
           </h3>
           <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            各有分阶段等权平均。0
-            分参与平均，未评估阶段不占分母。报告上传时计算得分，管理员可按观测日重算。
+            各有分阶段等权平均。0 分参与平均，未评估阶段不占分母。
+            {weekly
+              ? '周报上传时根据整周指标和痛点计算得分。'
+              : '报告上传时计算得分，管理员可按观测日重算。'}
           </p>
           <pre className="overflow-x-auto rounded-xl bg-slate-900 px-4 py-3 text-xs leading-5 text-slate-100">
             综合分 = 四舍五入(有效阶段分之和 ÷ 有效阶段数)
@@ -156,8 +214,10 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({ version }) => (
   </div>
 );
 
-export const CiScoreRuleTrigger: React.FC = () => (
+export const CiScoreRuleTrigger: React.FC<{ weekly?: boolean }> = ({
+  weekly,
+}) => (
   <ExperienceScoreRulePopoverTrigger>
-    <CiScoreRulePanel version={CI_SCORING_VERSION} />
+    <CiScoreRulePanel version={CI_SCORING_VERSION} weekly={weekly} />
   </ExperienceScoreRulePopoverTrigger>
 );

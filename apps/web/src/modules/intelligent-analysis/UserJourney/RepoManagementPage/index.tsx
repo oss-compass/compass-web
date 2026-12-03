@@ -62,6 +62,7 @@ import type {
   CompassOperatorUser,
   DevxNodeStatus,
   RepoManagementItem,
+  RepoManagementReportType,
   RepoRerunJob,
 } from '../rawData/apiClient';
 import OperatorAccessModal, {
@@ -107,9 +108,9 @@ const communityColumnWidths: Record<string, string | number> = {
 
 const getRepoTableLayout = (
   columns: ColumnsType<RepoManagementItem>,
-  isIssueManagement: boolean
+  isWeeklyManagement: boolean
 ): Pick<TableProps<RepoManagementItem>, 'columns' | 'className' | 'scroll'> => {
-  if (isIssueManagement) {
+  if (isWeeklyManagement) {
     return {
       columns,
       className: 'overview-ant-table',
@@ -494,16 +495,30 @@ type OwnerContact = {
 };
 
 type RepoManagementPageProps = {
-  reportType?: 'community' | 'issue';
+  reportType?: RepoManagementReportType;
 };
 
 const REPO_MANAGEMENT_PAGE_META = {
-  community: { title: '社区入门 > 仓库管理', communityOnlyClassName: '' },
-  issue: { title: '社区贡献 > 仓库管理', communityOnlyClassName: 'hidden' },
+  community: {
+    title: '社区入门 > 仓库管理',
+    overviewLabel: '总览看板',
+    communityOnlyClassName: '',
+  },
+  issue: {
+    title: '社区贡献 > 仓库管理',
+    overviewLabel: 'Issue 总览',
+    communityOnlyClassName: 'hidden',
+  },
+  ci: {
+    title: '社区工程 > 仓库管理',
+    overviewLabel: 'CI 总览',
+    communityOnlyClassName: 'hidden',
+  },
 } as const;
 const REPO_MANAGEMENT_MODULE = {
   community: 'community-onboarding',
   issue: 'issue',
+  ci: 'ci',
 } as const;
 
 const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
@@ -511,10 +526,15 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
 }) => {
   useManagementControls();
   const router = useRouter();
-  const isIssueManagement = reportType === 'issue';
+  const isCiManagement = reportType === 'ci';
+  const isWeeklyManagement = reportType !== 'community';
   const pageMeta = REPO_MANAGEMENT_PAGE_META[reportType];
+  const { overviewLabel } = pageMeta;
   const screens = Grid.useBreakpoint();
   const queryClient = useQueryClient();
+  const refreshCiOverview = useCallback(async () => {
+    if (isCiManagement) await queryClient.invalidateQueries(['ci-data']);
+  }, [isCiManagement, queryClient]);
   const [messageApi, contextHolder] = message.useMessage();
   const [repoCategory, setRepoCategory] = useState<'cann' | 'competitor'>(
     'cann'
@@ -700,7 +720,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
         size: pageSize,
       }),
     enabled: !!operatorUser,
-    refetchInterval: () => (isIssueManagement ? 30000 : false),
+    refetchInterval: () => (isWeeklyManagement ? 30000 : false),
   });
   const registry = useRegistryData();
   const { data: registerRepoOptionsResp } = useQuery({
@@ -849,19 +869,20 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
   }, [competitorRepoOptionsResp?.items]);
   const isAdmin = operatorUser?.role === 'admin';
   const taskManagementHref = useMemo(() => {
+    if (isCiManagement) return undefined;
     const org = router.query.org;
     const orgValue = typeof org === 'string' ? org.trim() : '';
-    if (isIssueManagement)
+    if (isWeeklyManagement)
       return buildIssueTaskManagementHref({ org: orgValue });
     return orgValue
       ? `/intelligent-analysis/${encodeURIComponent(
           orgValue
         )}/community-experience/task-management`
       : '/intelligent-analysis/community-experience/task-management';
-  }, [router.query.org, isIssueManagement]);
+  }, [router.query.org, isCiManagement, isWeeklyManagement]);
 
   useEffect(() => {
-    if (isIssueManagement) {
+    if (isWeeklyManagement) {
       setRerunStatusMap({});
       return undefined;
     }
@@ -896,7 +917,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
       alive = false;
       window.clearInterval(timer);
     };
-  }, [isIssueManagement, repoItems]);
+  }, [isWeeklyManagement, repoItems]);
 
   const closeRerunModal = useCallback(() => {
     setRerunModal({ open: false, repo: null });
@@ -950,7 +971,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
 
   useEffect(() => {
     const shouldLoadRerunNodes =
-      !isIssueManagement &&
+      !isWeeklyManagement &&
       (rerunModal.open || rerunRecordsModal.open) &&
       !!operatorUser;
     if (!shouldLoadRerunNodes) {
@@ -986,7 +1007,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
       alive = false;
     };
   }, [
-    isIssueManagement,
+    isWeeklyManagement,
     operatorUser,
     rerunModal.open,
     rerunRecordsModal.open,
@@ -1421,6 +1442,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
       await queryClient.invalidateQueries({
         queryKey: ['competitor-repo-list'],
       });
+      await refreshCiOverview();
     } catch (error) {
       messageApi.error(
         error instanceof Error ? error.message : '保存失败，请稍后重试'
@@ -1456,19 +1478,14 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
             '仓库已上线，但邮件通知未发送成功，请联系管理员检查通知记录。'
           );
         }
-        messageApi.success(
-          checked
-            ? isIssueManagement
-              ? '已上线 Issue 总览'
-              : '已上线总览看板'
-            : isIssueManagement
-            ? '已下线 Issue 总览'
-            : '已下线总览看板'
-        );
+        const action = checked ? '上线' : '下线';
+        const separator = isWeeklyManagement ? ' ' : '';
+        messageApi.success(`已${action}${separator}${overviewLabel}`);
         await refetchRepoList();
         await queryClient.invalidateQueries({
           queryKey: ['repo-management-list'],
         });
+        await refreshCiOverview();
       } catch (error) {
         messageApi.error(
           error instanceof Error ? error.message : '更新总览状态失败'
@@ -1477,7 +1494,15 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
         setOverviewUpdatingRepo('');
       }
     },
-    [isIssueManagement, messageApi, queryClient, refetchRepoList, reportType]
+    [
+      isWeeklyManagement,
+      messageApi,
+      overviewLabel,
+      queryClient,
+      refreshCiOverview,
+      refetchRepoList,
+      reportType,
+    ]
   );
 
   const handleAddOwnerContact = async () => {
@@ -1503,13 +1528,14 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
         await queryClient.invalidateQueries({
           queryKey: ['repo-management-list'],
         });
+        await refreshCiOverview();
       } catch (error) {
         messageApi.error(
           error instanceof Error ? error.message : '删除失败，请稍后重试'
         );
       }
     },
-    [messageApi, queryClient, refetchRepoList]
+    [messageApi, queryClient, refreshCiOverview, refetchRepoList]
   );
 
   const handleEnterManagement = async () => {
@@ -1651,7 +1677,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
         width: 180,
         render: (_value, record) => formatTextList(record.owner) || '-',
       },
-      ...(isIssueManagement
+      ...(isWeeklyManagement
         ? []
         : [
             {
@@ -1694,14 +1720,21 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
         sortDirections: ['ascend', 'descend'],
         render: (_value, record) => {
           const reportId = getRepoLatestReportId(record);
-          const displayText = isIssueManagement
+          const displayText = isWeeklyManagement
             ? reportId.replace('_to_', ' 至 ')
             : getReportDisplayText(reportId);
           if (!reportId) return <span className="text-slate-300">--</span>;
           const org =
             typeof router.query.org === 'string' ? router.query.org.trim() : '';
           const orgSegment = org ? `/${encodeURIComponent(org)}` : '';
-          const href = isIssueManagement
+          const href = isCiManagement
+            ? `/intelligent-analysis${orgSegment}/experience/ci-experience?${new URLSearchParams(
+                {
+                  repo: record.latest_report_repo || record.repo_name,
+                  day: reportId,
+                }
+              )}`
+            : isWeeklyManagement
             ? `/intelligent-analysis${orgSegment}/experience/issue-contribution?repo=${encodeURIComponent(
                 getRepoDisplayName(record)
               )}&period=${encodeURIComponent(reportId)}`
@@ -1738,6 +1771,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
         key: 'expected_online_at',
         width: 150,
         render: (value: string | null | undefined, record) => {
+          if (isCiManagement) return '-';
           if (record.overview_enabled || String(record.remark || '').trim())
             return '-';
           if (!value) return getRepoLatestReportId(record) ? '待首次提醒' : '-';
@@ -1756,7 +1790,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
         },
       },
       {
-        title: sortableTitle(isIssueManagement ? 'Issue 总览' : '总览看板'),
+        title: sortableTitle(overviewLabel),
         dataIndex: 'overview_enabled',
         key: 'overview_enabled',
         width: 120,
@@ -1768,7 +1802,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
           const checked = !!value;
           if (
             record.community_online_pending ||
-            (isIssueManagement && record.issue_online_pending)
+            (isWeeklyManagement && record.issue_online_pending)
           ) {
             return (
               <Popconfirm
@@ -1782,7 +1816,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
                   size="small"
                   loading={overviewUpdatingRepo === record.repo_name}
                 >
-                  {isIssueManagement
+                  {isWeeklyManagement
                     ? '报告生成中 · 取消上线'
                     : '上线流程中 · 取消申请'}
                 </Button>
@@ -1807,7 +1841,9 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
                 checked
                   ? ''
                   : `${
-                      isIssueManagement
+                      isCiManagement
+                        ? '需先上传并审核通过至少一份完整的 CI 报告。'
+                        : isWeeklyManagement
                         ? '如无报告，将先检查上线标准，达标后生成报告，入库后再上线。'
                         : '如无可上线报告，将先生成报告或等待现有报告审核；审核通过并入库后邮件提醒上线，7 天后再次提醒，再过 7 天仍未上线或备案则自动上线。'
                     }上线后将发送邮件通知该仓库负责人和所有管理员。`
@@ -1843,7 +1879,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
           const canManageRecord = canEditRepo(record);
           return (
             <Space size={4} wrap>
-              {canManageRecord && !isIssueManagement ? (
+              {canManageRecord && !isWeeklyManagement ? (
                 <RerunActionButton
                   job={rerunStatusMap[record.project_key]}
                   loading={
@@ -1895,7 +1931,9 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
       canEditRepo,
       handleToggleOverviewEnabled,
       isAdmin,
-      isIssueManagement,
+      isCiManagement,
+      isWeeklyManagement,
+      overviewLabel,
       openRerunModal,
       openRerunRecordsModal,
       rerunStatusLoading,
@@ -1941,8 +1979,8 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
       : '') ||
     '--';
   const tableLayoutConfig = useMemo(
-    () => getRepoTableLayout(columns, isIssueManagement),
-    [columns, isIssueManagement]
+    () => getRepoTableLayout(columns, isWeeklyManagement),
+    [columns, isWeeklyManagement]
   );
 
   const shouldShowRerunRecordsTableInRerunModal =
@@ -2035,14 +2073,25 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
                   style={{ width: screens.lg ? 320 : '100%' }}
                 />
                 <Space wrap className="ml-auto justify-end">
-                  <Button
-                    className={`${controlClassName} px-3 font-semibold text-slate-700`}
-                    onClick={() => {
-                      void router.push(taskManagementHref);
-                    }}
-                  >
-                    任务管理
-                  </Button>
+                  {taskManagementHref ? (
+                    <Button
+                      className={`${controlClassName} px-3 font-semibold text-slate-700`}
+                      onClick={() => void router.push(taskManagementHref)}
+                    >
+                      任务管理
+                    </Button>
+                  ) : (
+                    <Tooltip title="社区工程暂未接入报告生成任务">
+                      <span className="inline-flex">
+                        <Button
+                          className={`${controlClassName} px-3 font-semibold text-slate-700`}
+                          disabled
+                        >
+                          任务管理
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  )}
                   <Button
                     className={`${controlClassName} px-3 font-semibold text-slate-700`}
                     onClick={() => setAccessModalOpen(true)}
@@ -2273,7 +2322,7 @@ const RepoManagementPage: React.FC<RepoManagementPageProps> = ({
               />
             </Form.Item>
 
-            {!isIssueManagement ? (
+            {!isWeeklyManagement ? (
               <Form.Item label="硬件环境" name="hardware_env">
                 <Select
                   allowClear

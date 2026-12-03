@@ -499,6 +499,8 @@ const IssueOverview: React.FC<IssueOverviewProps> = ({ org }) => {
         <IssueRepoProgressSection
           expandAllTeams={expandAllTeams}
           org={org}
+          latestRepos={latestRepos}
+          repoCatalogError={insightsQuery.isError}
           stageOptions={painSummary?.stageOptions ?? []}
           reportHref={reportHref}
           repoManagementHref={repoManagementHref}

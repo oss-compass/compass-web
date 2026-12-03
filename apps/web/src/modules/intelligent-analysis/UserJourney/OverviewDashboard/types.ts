@@ -138,6 +138,7 @@ export type RepoProgressRow = {
 };
 
 export type TeamProgressRow = {
+  repoIds?: string[];
   trendRepos?: RepoProgressRow[];
   hardwareEnvs?: string[];
   operatingSystems?: string[];

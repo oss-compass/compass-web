@@ -89,12 +89,12 @@ export const useCiRepoComparisonQuery = (filters: CiRepoComparisonFilters) =>
 
 export const useCiReportPageQuery = (
   repo: string | undefined,
-  day: string | undefined,
+  period: string | undefined,
   enabled = true
 ) =>
   useQuery({
     ...queryOptions,
-    queryKey: ['ci-data', 'report-page', repo, day],
-    queryFn: ({ signal }) => fetchCiReportPage(repo, day, signal),
+    queryKey: ['ci-data', 'report-page', repo, period],
+    queryFn: ({ signal }) => fetchCiReportPage(repo, period, signal),
     enabled,
   });

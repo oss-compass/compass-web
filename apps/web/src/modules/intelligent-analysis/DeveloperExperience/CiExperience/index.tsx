@@ -17,9 +17,11 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
   const hasRequestedRepo = requestedRepo !== undefined;
   const requestedDay =
     typeof router.query.day === 'string' ? router.query.day : undefined;
+  const requestedWeek =
+    typeof router.query.week === 'string' ? router.query.week : undefined;
   const reportQuery = useCiReportPageQuery(
     requestedRepo,
-    requestedDay || undefined,
+    requestedWeek ? `week:${requestedWeek}` : requestedDay || undefined,
     router.isReady && supportedOrg
   );
   const catalog = reportQuery.data?.catalog;
@@ -31,6 +33,7 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
   const data = reportQuery.data?.dataset;
   const journey = reportQuery.data?.journey;
   const day = reportQuery.data?.selected_day ?? '';
+  const week = reportQuery.data?.selected_week;
 
   const handleRepoChange = useCallback(
     (next: CiRepoKey) => {
@@ -40,6 +43,7 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
           query: {
             ...router.query,
             day: undefined,
+            week: undefined,
             repo: repoKeyToQuery(next),
           },
         },
@@ -55,7 +59,13 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
       void router.push(
         {
           pathname: router.pathname,
-          query: { ...router.query, day: next },
+          query: {
+            ...router.query,
+            day: next.startsWith('week:') ? undefined : next,
+            week: next.startsWith('week:')
+              ? next.slice('week:'.length)
+              : undefined,
+          },
         },
         undefined,
         { shallow: true }
@@ -78,8 +88,9 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
               repo={availableRepo}
               catalog={catalog}
               onRepoChange={handleRepoChange}
-              day={day}
+              day={week ? `week:${week.week_start}` : day}
               days={reportQuery.data!.available_days}
+              weeks={reportQuery.data!.available_weeks}
               onDayChange={handleDayChange}
             />
           ) : null}
@@ -99,12 +110,19 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
           />
         ) : (
           <CiReport
-            key={JSON.stringify([data.org, availableRepo, data.workflow, day])}
+            key={JSON.stringify([
+              data.org,
+              availableRepo,
+              data.workflow,
+              day,
+              Boolean(week),
+            ])}
             data={data}
             context={reportQuery.data?.report_context?.boards[day]}
             journey={journey}
             repo={availableRepo!}
             day={day}
+            week={week ?? undefined}
             org={data.org || org}
           />
         )}

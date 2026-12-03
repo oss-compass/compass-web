@@ -18,6 +18,7 @@ type CiReportOverviewProps = {
   journey: CiJourney;
   context?: CiReportContext;
   day: string;
+  weekly?: boolean;
   metricBoard?: CiOverviewMetricBoard;
   problems: CiProblem[];
 };
@@ -48,6 +49,7 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
   journey,
   context,
   day,
+  weekly,
   metricBoard,
   problems,
 }) => {
@@ -76,12 +78,12 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
             <OverviewValue value={total} suffix="/ 100" />
           </div>
           <div className="shrink-0 self-start">
-            <CiScoreRuleTrigger />
+            <CiScoreRuleTrigger weekly={weekly} />
           </div>
         </div>
 
         {metrics.map(({ name, value }) => (
-          <CiMetricPopover key={name} label={name}>
+          <CiMetricPopover key={name} label={name} weekly={weekly}>
             <div
               role="group"
               aria-label={name}
@@ -111,17 +113,25 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
           </span>
           {priorities.length ? (
             <span className="flex shrink-0 flex-col items-end justify-center gap-1">
-              {priorities.map(({ priority, count }) => (
-                <button
-                  key={priority}
-                  type="button"
-                  aria-controls="ci-report-problems"
-                  onClick={() => showProblems?.(priority)}
-                  className="inline-flex items-center rounded-lg hover:ring-1 hover:ring-sky-400 focus-visible:outline-blue-600"
-                >
-                  <SeverityBadge severity={priority} count={count} />
-                </button>
-              ))}
+              {priorities.map(({ priority, count }) =>
+                showProblems ? (
+                  <button
+                    key={priority}
+                    type="button"
+                    aria-controls="ci-report-problems"
+                    onClick={() => showProblems(priority)}
+                    className="inline-flex items-center rounded-lg hover:ring-1 hover:ring-sky-400 focus-visible:outline-blue-600"
+                  >
+                    <SeverityBadge severity={priority} count={count} />
+                  </button>
+                ) : (
+                  <SeverityBadge
+                    key={priority}
+                    severity={priority}
+                    count={count}
+                  />
+                )
+              )}
             </span>
           ) : null}
         </div>

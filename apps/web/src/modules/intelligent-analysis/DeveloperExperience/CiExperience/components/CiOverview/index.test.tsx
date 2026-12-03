@@ -100,5 +100,13 @@ it('shows the current scoring document in a collapsed QA section at the bottom o
     screen.getByRole('dialog', { name: '综合体验评分规则' })
   );
   expect(dialog.getByText('CI 综合体验评分 v1')).toBeInTheDocument();
+  expect(
+    dialog.getByRole('columnheader', { name: '指标描述' })
+  ).toBeInTheDocument();
+  expect(
+    dialog.getByRole('columnheader', { name: '计算方式' })
+  ).toBeInTheDocument();
+  expect(dialog.getAllByRole('rowheader')).toHaveLength(11);
+  expect(dialog.getByText(/此前最多 28 个观测日/)).toBeInTheDocument();
   expect(dialog.getByText(/总览按所选评分口径统计/)).toBeInTheDocument();
 });

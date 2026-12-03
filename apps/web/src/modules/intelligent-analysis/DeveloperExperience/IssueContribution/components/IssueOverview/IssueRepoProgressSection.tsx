@@ -1,11 +1,17 @@
-import OverviewRepoComparison from '../../../../UserJourney/OverviewDashboard/OverviewRepoComparison';
+import OverviewRepoComparison, {
+  OverviewToolbarSearch,
+  OverviewToolbarSelect,
+  overviewToolbarLabels,
+} from '../../../../UserJourney/OverviewDashboard/OverviewRepoComparison';
 import TaskManagementEntry from '../../TaskManagementPage/TaskManagementEntry';
 import { formatScore } from '../../presentation';
 import React from 'react';
 import Link from 'next/link';
+import RepoManagementEntry from '../../../../UserJourney/OverviewDashboard/RepoManagementEntry';
 import { RightOutlined } from '@ant-design/icons';
-import { Pagination, Skeleton, Table } from 'antd';
+import { Alert, Pagination, Skeleton, Table } from 'antd';
 import type { TableProps } from 'antd';
+import { useDebounce } from 'ahooks';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import type { UseQueryOptions } from '@tanstack/react-query';
 import { CloseRateSparkline } from '../../../../UserJourney/OverviewDashboard/CloseRateTrendChart';
@@ -48,7 +54,12 @@ type ProgressCounts = {
 };
 
 type DetailTarget =
-  | { type: 'team'; name: string; bucket?: ProgressBucket }
+  | {
+      type: 'team';
+      name: string;
+      repos?: IssueOverviewRepo[];
+      bucket?: ProgressBucket;
+    }
   | {
       type: 'category';
       name: string;
@@ -81,6 +92,8 @@ type TeamRow = {
 type Props = {
   expandAllTeams?: boolean;
   org?: string;
+  latestRepos: IssueOverviewRepo[];
+  repoCatalogError?: boolean;
   /** 痛点弹窗阶段筛选项，来自 pain-summary。 */
   stageOptions?: string[];
   repoManagementHref: string;
@@ -125,6 +138,22 @@ const progressSortValue = (
     : key === 'inProgress'
     ? row.painInProgress
     : row.painResolved;
+
+export const matchesRepoFilters = (
+  repo: IssueOverviewRepo,
+  team: string,
+  community: string,
+  keyword: string
+) => {
+  const searchTerm = keyword.toLowerCase();
+  return (
+    (!team || repo.teamName === team) &&
+    (!community || repo.community === community) &&
+    [repo.community, repo.repoShort, repo.teamName].some((name) =>
+      name.toLowerCase().includes(searchTerm)
+    )
+  );
+};
 
 export const buildAggregateRow = (
   name: string,
@@ -181,6 +210,8 @@ export const buildAggregateRow = (
 const IssueRepoProgressSection: React.FC<Props> = ({
   expandAllTeams = false,
   org,
+  latestRepos,
+  repoCatalogError = false,
   stageOptions = [],
   repoManagementHref,
   reportHref,
@@ -189,6 +220,29 @@ const IssueRepoProgressSection: React.FC<Props> = ({
   onReadyChange,
 }) => {
   const [view, setView] = React.useState<ProgressView>('team');
+  const [teamFilter, setTeamFilter] = React.useState('');
+  const [repoFilter, setRepoFilter] = React.useState('');
+  const [search, setSearch] = React.useState('');
+  const normalizedSearch = search.trim().replace(/[*?]/g, '').trim();
+  const keyword = useDebounce(normalizedSearch, {
+    wait: 250,
+  });
+  const hasRepoScope = Boolean(repoFilter || keyword);
+  const scopedTeamRepos = React.useCallback(
+    (record: TeamRow) =>
+      repoFilter ||
+      (keyword && !record.name.toLowerCase().includes(keyword.toLowerCase()))
+        ? record.repos
+        : undefined,
+    [keyword, repoFilter]
+  );
+  const scopedRepos = React.useMemo(
+    () =>
+      latestRepos.filter((repo) =>
+        matchesRepoFilters(repo, teamFilter, repoFilter, keyword)
+      ),
+    [keyword, latestRepos, repoFilter, teamFilter]
+  );
   const [expandedRowKeys, setExpandedRowKeys] = React.useState<React.Key[]>([]);
   const [collapsedCategories, setCollapsedCategories] = React.useState<
     string[]
@@ -304,6 +358,8 @@ const IssueRepoProgressSection: React.FC<Props> = ({
       'issue-overview-v2-repos',
       org,
       repoPage,
+      teamFilter,
+      keyword,
       repoSortField,
       repoSortDirection,
     ],
@@ -313,19 +369,24 @@ const IssueRepoProgressSection: React.FC<Props> = ({
           org,
           page: repoPage,
           pageSize: REPO_PAGE_SIZE,
+          team: teamFilter || undefined,
+          keyword: keyword || undefined,
           sort: repoSortField,
           order: repoSortDirection,
         },
         signal
       ),
-    enabled: view === 'repo',
+    enabled: view === 'repo' && !repoFilter,
     staleTime: 0,
     refetchOnMount: 'always',
   });
   const repoPageItems = React.useMemo(
-    () => repoQuery.data?.items ?? [],
-    [repoQuery.data]
+    () => (repoFilter ? scopedRepos : repoQuery.data?.items ?? []),
+    [repoFilter, repoQuery.data, scopedRepos]
   );
+  const repoTotal = repoFilter
+    ? scopedRepos.length
+    : repoQuery.data?.total ?? 0;
   const repoTrendQuery = useQuery({
     queryKey: [
       'issue-overview-v2-repo-trends',
@@ -366,7 +427,18 @@ const IssueRepoProgressSection: React.FC<Props> = ({
 
   const teamRows = React.useMemo<TeamRow[]>(
     () =>
-      teamItems.map((team) => {
+      teamItems.flatMap((team) => {
+        if (teamFilter && team.name !== teamFilter) return [];
+        const expandedRepos = teamReposByName.get(team.name) ?? [];
+        if (hasRepoScope) {
+          const expandedByCommunity = new Map(
+            expandedRepos.map((repo) => [repo.community, repo])
+          );
+          const matched = scopedRepos
+            .filter((repo) => repo.teamName === team.name)
+            .map((repo) => expandedByCommunity.get(repo.community) ?? repo);
+          return matched.length ? [buildAggregateRow(team.name, matched)] : [];
+        }
         const periods = team.scoreTrendPeriods ?? [];
         const valid = (team.scoreTrend ?? [])
           .map((value, index) => ({ value, period: periods[index] }))
@@ -374,22 +446,24 @@ const IssueRepoProgressSection: React.FC<Props> = ({
             (item): item is { value: number; period: string } =>
               item.value != null && Number.isFinite(item.value) && !!item.period
           );
-        return {
-          id: team.name,
-          name: team.name,
-          repoCount: team.repoCount,
-          score: team.score,
-          painTotal: team.painTotal,
-          painPending: team.painPending,
-          painInProgress: team.painInProgress,
-          painResolved: team.painResolved,
-          closeRate: team.closeRate,
-          scoreTrend: valid.map((item) => item.value),
-          scoreTrendPeriods: valid.map((item) => item.period),
-          repos: teamReposByName.get(team.name) ?? [],
-        };
+        return [
+          {
+            id: team.name,
+            name: team.name,
+            repoCount: team.repoCount,
+            score: team.score,
+            painTotal: team.painTotal,
+            painPending: team.painPending,
+            painInProgress: team.painInProgress,
+            painResolved: team.painResolved,
+            closeRate: team.closeRate,
+            scoreTrend: valid.map((item) => item.value),
+            scoreTrendPeriods: valid.map((item) => item.period),
+            repos: expandedRepos,
+          },
+        ];
       }),
-    [teamItems, teamReposByName]
+    [hasRepoScope, scopedRepos, teamFilter, teamItems, teamReposByName]
   );
 
   // 详情弹窗的基础筛选条件：团队/分组/仓库 + 进展阶段，列表与 Issue 均由服务端分页。
@@ -397,7 +471,12 @@ const IssueRepoProgressSection: React.FC<Props> = ({
     if (!detailTarget) return { org };
     const state = detailTarget.bucket;
     if (detailTarget.type === 'team') {
-      return { org, team: detailTarget.name, state };
+      return {
+        org,
+        team: detailTarget.name,
+        repos: detailTarget.repos?.map((repo) => repo.repoShort),
+        state,
+      };
     }
     if (detailTarget.type === 'category') {
       return {
@@ -800,6 +879,7 @@ const IssueRepoProgressSection: React.FC<Props> = ({
               openPainDetails({
                 type: 'team',
                 name: record.name,
+                repos: scopedTeamRepos(record),
                 bucket,
               })
           ),
@@ -817,7 +897,11 @@ const IssueRepoProgressSection: React.FC<Props> = ({
             className="overview-table-link overview-table-link-strong"
             onClick={(event) => {
               event.stopPropagation();
-              openPainDetails({ type: 'team', name: record.name });
+              openPainDetails({
+                type: 'team',
+                name: record.name,
+                repos: scopedTeamRepos(record),
+              });
             }}
           >
             {record.painTotal}
@@ -846,7 +930,13 @@ const IssueRepoProgressSection: React.FC<Props> = ({
         ),
       },
     ],
-    [aggregateScoreCell, expandedRowKeys, progressHeader, teamTableSort]
+    [
+      aggregateScoreCell,
+      expandedRowKeys,
+      scopedTeamRepos,
+      progressHeader,
+      teamTableSort,
+    ]
   );
 
   const renderExpandedRepoRow = (
@@ -1070,16 +1160,64 @@ const IssueRepoProgressSection: React.FC<Props> = ({
         onViewChange={setView}
         actions={
           <>
-            <Link
-              href={repoManagementHref}
-              className="ml-auto inline-flex items-center rounded-full border border-[rgba(var(--overview-slateBorder-rgb),0.8)] bg-[linear-gradient(180deg,var(--overview-white)_0%,var(--overview-slateSoft)_100%)] px-3 py-1.5 text-sm font-semibold text-[var(--overview-slateDark)] shadow-[0_2px_6px_rgba(var(--overview-text-rgb),0.06)] transition-colors hover:bg-[var(--overview-slateSoft)]"
-            >
-              仓库管理
-            </Link>
+            <RepoManagementEntry href={repoManagementHref} />
             <TaskManagementEntry org={org} />
           </>
         }
+        filters={
+          <>
+            <OverviewToolbarSelect
+              {...overviewToolbarLabels.repo}
+              options={latestRepos
+                .filter((repo) => !teamFilter || repo.teamName === teamFilter)
+                .map(({ community }) => ({
+                  value: community,
+                  label: community,
+                }))
+                .sort((left, right) => left.label.localeCompare(right.label))}
+              value={repoFilter}
+              onChange={(value) => {
+                setRepoFilter(value);
+                setRepoPage(1);
+              }}
+            />
+            <OverviewToolbarSelect
+              {...overviewToolbarLabels.team}
+              options={teamItems.map(({ name }) => ({
+                value: name,
+                label: name,
+              }))}
+              value={teamFilter}
+              onChange={(value) => {
+                setTeamFilter(value);
+                if (
+                  value &&
+                  repoFilter &&
+                  !latestRepos.some(
+                    (repo) =>
+                      repo.community === repoFilter && repo.teamName === value
+                  )
+                ) {
+                  setRepoFilter('');
+                }
+                setRepoPage(1);
+              }}
+            />
+            <OverviewToolbarSearch
+              value={search}
+              onChange={(value) => {
+                setSearch(value);
+                setRepoPage(1);
+              }}
+            />
+          </>
+        }
       >
+        {(repoCatalogError ||
+          teamsQuery.isError ||
+          (view === 'repo' && !repoFilter && repoQuery.isError)) && (
+          <Alert type="error" message="仓库筛选结果加载失败" />
+        )}
         {view === 'team' ? (
           <Table<TeamRow>
             className="overview-ant-table"
@@ -1089,7 +1227,7 @@ const IssueRepoProgressSection: React.FC<Props> = ({
             pagination={false}
             tableLayout="fixed"
             scroll={{ x: TEAM_TABLE_WIDTH }}
-            locale={{ emptyText: '暂无责任团队数据' }}
+            locale={{ emptyText: '暂无匹配责任团队' }}
             onChange={(_pagination, _filters, sorter) => {
               const activeSorter = Array.isArray(sorter) ? sorter[0] : sorter;
               setProgressSortKey('none');
@@ -1126,20 +1264,27 @@ const IssueRepoProgressSection: React.FC<Props> = ({
                 );
               }}
               rowKey={(repo) => `${repo.community}-${repo.period}`}
-              loading={repoQuery.isLoading || repoTrendQuery.isLoading}
+              loading={
+                (!repoFilter && repoQuery.isLoading) ||
+                (repoPageItems.length > 0 && repoTrendQuery.isLoading)
+              }
               pagination={false}
               tableLayout="fixed"
               scroll={{ x: 1152 }}
-              locale={{ emptyText: '暂无仓库数据' }}
+              locale={{
+                emptyText:
+                  repoQuery.isError && !repoFilter ? '' : '暂无匹配仓库',
+              }}
             />
             <div className="mt-3 flex items-center justify-end gap-3">
               <span className="text-xs text-[var(--overview-slate)]">
-                共 {repoQuery.data?.total ?? 0} 个仓库
+                共 {repoTotal} 个仓库
               </span>
               <Pagination
                 current={repoPage}
                 pageSize={REPO_PAGE_SIZE}
-                total={repoQuery.data?.total ?? 0}
+                total={repoTotal}
+                disabled={normalizedSearch !== keyword}
                 showSizeChanger={false}
                 size="small"
                 onChange={setRepoPage}

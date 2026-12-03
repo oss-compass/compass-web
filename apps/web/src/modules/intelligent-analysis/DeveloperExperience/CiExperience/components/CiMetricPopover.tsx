@@ -2,6 +2,7 @@ import React from 'react';
 import { Popover } from 'antd';
 import {
   ciMetricCommonRules,
+  ciMetricPeriodText,
   getCiMetricCalculation,
   getCiMetricDefinition,
 } from '../metricDescriptions';
@@ -9,8 +10,9 @@ import {
 const CiMetricPopover: React.FC<{
   label: string;
   note?: string;
+  weekly?: boolean;
   children: React.ReactElement;
-}> = ({ label, note, children }) => {
+}> = ({ label, note, weekly = false, children }) => {
   const metric = getCiMetricDefinition(label);
   if (!metric && !note) return children;
 
@@ -25,12 +27,14 @@ const CiMetricPopover: React.FC<{
             <dl className="space-y-2">
               <div>
                 <dt className="font-semibold text-slate-800">指标描述</dt>
-                <dd className="text-slate-600">{metric.description}</dd>
+                <dd className="text-slate-600">
+                  {ciMetricPeriodText(metric.description, weekly)}
+                </dd>
               </div>
               <div>
                 <dt className="font-semibold text-slate-800">计算方式</dt>
                 <dd className="whitespace-pre-line text-slate-600">
-                  {getCiMetricCalculation(metric)}
+                  {ciMetricPeriodText(getCiMetricCalculation(metric), weekly)}
                 </dd>
               </div>
             </dl>
@@ -38,7 +42,7 @@ const CiMetricPopover: React.FC<{
           {note ? <p className="text-slate-600">{note}</p> : null}
           {metric?.category ? (
             <p className="border-t border-slate-100 pt-2 text-xs leading-5 text-slate-500">
-              {ciMetricCommonRules.join('')}
+              {ciMetricPeriodText(ciMetricCommonRules.join(''), weekly)}
             </p>
           ) : null}
         </div>

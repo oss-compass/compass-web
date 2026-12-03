@@ -14,8 +14,6 @@ export type RemoteCards = {
   page: number;
   total: number;
   error?: string;
-  severityFilters: string[];
-  onSeverityChange: (values: string[]) => void;
   onPageChange: (page: number) => void;
   onProgressSortChange: (key: string, order: 'asc' | 'desc') => void;
 };

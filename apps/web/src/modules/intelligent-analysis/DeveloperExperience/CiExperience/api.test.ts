@@ -13,21 +13,21 @@ jest.mock('../../UserJourney/rawData/apiClient', () => ({
   compassApiFetch: jest.fn(),
 }));
 const request = compassApiFetch as jest.Mock;
-const fixture = (): CiDatasetResponse =>
+const fixture = (day = '2026-11-03'): CiDatasetResponse =>
   ({
     repo: 'runtime',
     dataset: {
       name: 'runtime',
       workflow: 'w',
-      days: ['2026-11-03'],
-      boards: { '2026-11-03': {} },
+      days: [day],
+      boards: { [day]: {} },
       weekly: {},
     },
     journey: {
       projectName: 'runtime',
       workflow: 'w',
-      days: ['2026-11-03'],
-      boards: { '2026-11-03': {} },
+      days: [day],
+      boards: { [day]: {} },
     },
   } as unknown as CiDatasetResponse);
 
@@ -194,4 +194,24 @@ it('rejects a report page with a selected date outside its available dates', asy
     selected_day: '2026-11-03',
   });
   await expect(fetchCiReportPage()).rejects.toThrow('日期或仓库');
+});
+
+it('loads a weekly report using its own selection list even when there are no daily reports', async () => {
+  const week = { week_start: '2026-11-02', week_end: '2026-11-08' };
+  const data = {
+    ...fixture(week.week_start),
+    catalog: [{ repo: 'runtime' }],
+    available_days: [],
+    available_weeks: [week],
+    selected_day: week.week_start,
+    selected_week: week,
+  };
+  request.mockResolvedValue(data);
+  expect(await fetchCiReportPage('runtime', `week:${week.week_start}`)).toBe(
+    data
+  );
+  expect(request).toHaveBeenCalledWith(
+    '/ci-experience/ci-data/report?repo=runtime&week=2026-11-02',
+    { signal: undefined }
+  );
 });

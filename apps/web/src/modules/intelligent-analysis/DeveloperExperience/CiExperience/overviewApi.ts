@@ -81,7 +81,6 @@ export const fetchCiCommonIssues = async (
 export type CiRepoComparisonFilters = {
   repo: string;
   team: string;
-  category: string;
   keyword: string;
 };
 
@@ -95,7 +94,6 @@ export type CiRepoComparisonResult = {
   options: {
     repos: { value: string; label: string }[];
     teams: string[];
-    categories: string[];
   };
 };
 
@@ -115,8 +113,7 @@ export const fetchCiRepoComparison = async (
   if (
     !Array.isArray(response.items) ||
     !Array.isArray(response.options?.repos) ||
-    !Array.isArray(response.options?.teams) ||
-    !Array.isArray(response.options?.categories)
+    !Array.isArray(response.options?.teams)
   ) {
     throw new Error('CI 仓库筛选结果格式异常');
   }

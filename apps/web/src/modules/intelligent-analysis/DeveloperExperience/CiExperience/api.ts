@@ -38,11 +38,15 @@ export type CiDatasetResponse = {
 
 export type CiReportDataset = Omit<CiRepoData, 'weekly'>;
 
+export type CiReportWeek = { week_start: string; week_end: string };
+
 export type CiReportPageResponse = Omit<CiDatasetResponse, 'dataset'> & {
   dataset: CiReportDataset | null;
   catalog: CiCatalogEntry[];
   available_days: string[];
+  available_weeks?: CiReportWeek[];
   selected_day: string | null;
+  selected_week?: CiReportWeek | null;
 };
 
 export type CiOverviewDataset = Pick<
@@ -189,12 +193,15 @@ export const fetchCiDatasets = async (
 
 export const fetchCiReportPage = async (
   repo?: string,
-  day?: string,
+  period?: string,
   signal?: AbortSignal
 ): Promise<CiReportPageResponse> => {
   const params = new URLSearchParams({
     ...(repo !== undefined ? { repo } : {}),
-    ...(day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? { day } : {}),
+    ...(period && /^\d{4}-\d{2}-\d{2}$/.test(period) ? { day: period } : {}),
+    ...(period && /^week:\d{4}-\d{2}-\d{2}$/.test(period)
+      ? { week: period.slice('week:'.length) }
+      : {}),
   });
   const response = await compassApiFetch<CiReportPageResponse>(
     `${endpoint}/report?${params}`,
@@ -204,12 +211,26 @@ export const fetchCiReportPage = async (
   validateCiDataset(response);
   if (
     !Array.isArray(response.available_days) ||
-    (response.dataset &&
-      (!response.selected_day ||
-        !response.available_days.includes(response.selected_day) ||
-        response.dataset.days.length !== 1 ||
-        response.dataset.days[0] !== response.selected_day ||
-        !response.catalog.some((entry) => entry.repo === response.repo)))
+    (response.available_weeks !== undefined &&
+      !Array.isArray(response.available_weeks))
+  )
+    throw new Error('CI 报告日期格式异常，请重试');
+  const selectedWeek = response.selected_week;
+  const hasSelectedPeriod = selectedWeek
+    ? response.selected_day === selectedWeek.week_start &&
+      response.available_weeks?.some(
+        (week) =>
+          week.week_start === selectedWeek.week_start &&
+          week.week_end === selectedWeek.week_end
+      )
+    : response.available_days?.includes(response.selected_day ?? '');
+  if (
+    response.dataset &&
+    (!response.selected_day ||
+      !hasSelectedPeriod ||
+      response.dataset.days.length !== 1 ||
+      response.dataset.days[0] !== response.selected_day ||
+      !response.catalog.some((entry) => entry.repo === response.repo))
   )
     throw new Error('CI 报告日期或仓库数据不一致，请重试');
   return response;

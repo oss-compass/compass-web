@@ -191,19 +191,6 @@ const CiOverview: React.FC<CiOverviewProps> = ({
               />
             )}
           </DeferredReportSection>
-          <DeferredReportSection
-            className="min-w-0 space-y-4"
-            anchorId="ci-overview-repositories"
-            eager={eagerSections}
-            placeholder={<OverviewSectionPlaceholder minHeight={640} />}
-          >
-            <CiRepoProgressSection
-              repos={m.repos}
-              issues={trackingReady ? m.topIssues : []}
-              trackingReady={trackingReady}
-              reportHref={reportHref}
-            />
-          </DeferredReportSection>
           {trendModal && (
             <CiTrendModal
               open={!!trendModal}
@@ -214,6 +201,22 @@ const CiOverview: React.FC<CiOverviewProps> = ({
           )}
         </>
       )}
+      <DeferredReportSection
+        className="min-w-0 space-y-4"
+        anchorId="ci-overview-repositories"
+        eager={eagerSections}
+        placeholder={<OverviewSectionPlaceholder minHeight={640} />}
+      >
+        <CiRepoProgressSection
+          org={
+            typeof router.query.org === 'string' ? router.query.org : undefined
+          }
+          repos={m.repos}
+          issues={trackingReady ? m.topIssues : []}
+          trackingReady={trackingReady}
+          reportHref={reportHref}
+        />
+      </DeferredReportSection>
       {!captureMode && (
         <ExperienceScoreRuleQASection>
           <CiScoreRulePanel version={m.scoringVersion || CI_SCORING_VERSION} />

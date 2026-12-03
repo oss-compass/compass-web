@@ -1,5 +1,8 @@
 import type { IssueOverviewRepo } from '../../types';
-import { buildAggregateRow } from './IssueRepoProgressSection';
+import {
+  buildAggregateRow,
+  matchesRepoFilters,
+} from './IssueRepoProgressSection';
 
 const repo = (
   name: string,
@@ -17,6 +20,28 @@ const repo = (
     idxTrendPeriods: [],
     ...values,
   } as IssueOverviewRepo);
+
+describe('community contribution repository filters', () => {
+  it('combines an exact repository and team with case-insensitive name search', () => {
+    const item = repo('hcomm', { community: 'cann/hcomm', teamName: '通信' });
+    expect(matchesRepoFilters(item, '通信', 'cann/hcomm', 'HCOMM')).toBe(true);
+    expect(matchesRepoFilters(item, '算子', 'cann/hcomm', 'HCOMM')).toBe(false);
+    expect(matchesRepoFilters(item, '通信', 'other/hcomm', 'HCOMM')).toBe(
+      false
+    );
+    expect(matchesRepoFilters(item, '通信', 'cann/hcomm', 'ops')).toBe(false);
+  });
+
+  it('matches a repository display name or a responsible team name', () => {
+    const item = repo('display-name', {
+      community: 'cann/hcomm',
+      teamName: 'Runtime Team',
+    });
+    expect(matchesRepoFilters(item, '', '', 'DISPLAY')).toBe(true);
+    expect(matchesRepoFilters(item, '', '', 'runtime')).toBe(true);
+    expect(matchesRepoFilters(item, 'Other Team', '', 'runtime')).toBe(false);
+  });
+});
 
 describe('community contribution category aggregation', () => {
   it('keeps historical pains in totals but excludes them from closure rates', () => {

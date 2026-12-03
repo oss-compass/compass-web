@@ -176,6 +176,7 @@ export type RepoManagementItem = {
   overview_enabled?: boolean;
   repo_status?: 'online' | 'registered' | 'offline';
   latest_report_id?: string;
+  latest_report_repo?: string | null;
   latestReportId?: string;
   latest_report_detail_url?: string;
   latestReportDetailUrl?: string;
@@ -567,6 +568,8 @@ export const changeCompassOperatorPassword = async (
   };
 };
 
+export type RepoManagementReportType = 'community' | 'issue' | 'ci';
+
 export const fetchRepoManagementRepos = async (
   params: {
     keyword?: string;
@@ -580,7 +583,7 @@ export const fetchRepoManagementRepos = async (
       | 'repo_name'
       | 'latestReport';
     sortOrder?: 'ascend' | 'descend';
-    reportType?: 'community' | 'issue';
+    reportType?: RepoManagementReportType;
     page?: number;
     size?: number;
   },
@@ -619,7 +622,7 @@ export const upsertRepoManagementRepo = async (
     benchmark_repo_name?: string;
     overview_enabled?: boolean;
     remark?: string;
-    report_type?: 'community' | 'issue';
+    report_type?: RepoManagementReportType;
   },
   token = getCompassOperatorToken()
 ): Promise<{ message: string; data: RepoManagementItem }> => {
@@ -1379,6 +1382,7 @@ export type OverviewCapabilityBenchmarkDetails = Pick<
 >;
 
 export type OverviewTeamCardItem = {
+  repoIds?: string[];
   hardwareEnvs?: string[];
   operatingSystems?: string[];
   id: string;
@@ -1556,6 +1560,7 @@ export const fetchOverviewCards = async (
     hideBeat?: boolean;
     sig?: string;
     keyword?: string;
+    repoKeyword?: string;
     page?: number;
     size?: number;
     org?: string;
@@ -1583,6 +1588,7 @@ export const fetchOverviewCards = async (
   if (params.slimPains) search.set('slim_pains', 'true');
   if (params.sig) search.set('sig', params.sig);
   if (params.keyword) search.set('keyword', params.keyword);
+  if (params.repoKeyword) search.set('repo_keyword', params.repoKeyword);
   search.set('page', String(params.page ?? 1));
   search.set('size', String(params.size ?? 20));
   return compassApiFetch<OverviewCardsResponse>(
@@ -1797,7 +1803,7 @@ export const updateOverviewParentPain = async (
 
 export const setRepoManagementOverviewEnabled = async (
   repo_name: string,
-  report_type: 'community' | 'issue',
+  report_type: RepoManagementReportType,
   enabled: boolean
 ): Promise<{
   message: string;

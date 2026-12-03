@@ -5,7 +5,7 @@ import type {
   CiRepoKey,
   CiJourney,
 } from '../../types';
-import type { CiReportDataset } from '../../api';
+import type { CiReportDataset, CiReportWeek } from '../../api';
 import { problemKey } from '../../helpers';
 import { EmptyState } from '../shared';
 import CiReportOverview from './CiReportOverview';
@@ -23,6 +23,7 @@ type CiReportProps = {
   data: CiReportDataset;
   repo: CiRepoKey;
   day: string;
+  week?: CiReportWeek;
   org?: string;
 };
 
@@ -32,6 +33,7 @@ const CiReport: React.FC<CiReportProps> = ({
   context,
   repo,
   day,
+  week,
   org,
 }) => {
   const scope = {
@@ -68,39 +70,53 @@ const CiReport: React.FC<CiReportProps> = ({
     );
   }
 
+  const report = (
+    <div className="rounded-3xl border border-white/80 bg-white/90 p-6 shadow-[0_24px_70px_rgba(15,23,42,0.08)] md:p-4">
+      {week ? (
+        <h2 className="mb-4 text-base font-semibold text-slate-900">
+          周报 {week.week_start} 至 {week.week_end}
+        </h2>
+      ) : null}
+      <CiReportOverview
+        journey={journey}
+        context={context}
+        day={day}
+        weekly={Boolean(week)}
+        metricBoard={data.boards[day]}
+        problems={problems}
+      />
+      <div className="mt-2 border-slate-100 pt-5">
+        <CiJourneyPanorama
+          journey={journey}
+          repo={repo}
+          day={day}
+          weekly={Boolean(week)}
+          focus={journeyFocus}
+          scoring={context?.scoring}
+        />
+      </div>
+    </div>
+  );
+
   return (
     <CiRepositoryProvider value={data.repository_url}>
-      <CiRuleReviewProvider key={`${repo}:${day}`} repo={repo} day={day}>
-        <div className="flex flex-col gap-4">
-          <CiPainTrackingProvider
-            key={JSON.stringify(scope)}
-            scope={scope}
-            repo={repo}
-            problems={problems}
-            onProblemJump={handleProblemJump}
-          >
-            <div className="rounded-3xl border border-white/80 bg-white/90 p-6 shadow-[0_24px_70px_rgba(15,23,42,0.08)] md:p-4">
-              <CiReportOverview
-                journey={journey}
-                context={context}
-                day={day}
-                metricBoard={data.boards[day]}
-                problems={problems}
-              />
-
-              <div className="mt-2 border-slate-100 pt-5">
-                <CiJourneyPanorama
-                  journey={journey}
-                  repo={repo}
-                  day={day}
-                  focus={journeyFocus}
-                  scoring={context?.scoring}
-                />
-              </div>
-            </div>
-          </CiPainTrackingProvider>
-        </div>
-      </CiRuleReviewProvider>
+      {week ? (
+        report
+      ) : (
+        <CiRuleReviewProvider key={`${repo}:${day}`} repo={repo} day={day}>
+          <div className="flex flex-col gap-4">
+            <CiPainTrackingProvider
+              key={JSON.stringify(scope)}
+              scope={scope}
+              repo={repo}
+              problems={problems}
+              onProblemJump={handleProblemJump}
+            >
+              {report}
+            </CiPainTrackingProvider>
+          </div>
+        </CiRuleReviewProvider>
+      )}
     </CiRepositoryProvider>
   );
 };

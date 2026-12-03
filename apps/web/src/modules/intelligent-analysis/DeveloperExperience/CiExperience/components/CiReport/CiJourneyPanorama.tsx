@@ -63,6 +63,7 @@ type CiJourneyPanoramaProps = {
   journey: CiJourney;
   repo: CiRepoKey;
   day: string;
+  weekly?: boolean;
   /** 外部跳转请求（报告概览问题行点击）：切段 + 滚动定位 + 高亮同一问题 */
   focus?: CiJourneyFocus | null;
 };
@@ -808,9 +809,10 @@ const StagePainSection: React.FC<{
  */
 const StageDetailPanel: React.FC<{
   stage: CiJourneyStage;
+  weekly?: boolean;
   platformFilter: PlatformPainFilter;
   highlightKey?: string | null;
-}> = ({ stage, platformFilter, highlightKey }) => {
+}> = ({ stage, weekly, platformFilter, highlightKey }) => {
   const meta = segMeta(stage.seg);
   const problems = getStageProblems(stage);
   const observations = getStageObservations(stage);
@@ -882,12 +884,15 @@ const StageDetailPanel: React.FC<{
                 const note =
                   metric?.name === '平台失败率' &&
                   /[起次]$/.test(observation.value)
-                    ? '本条日报展示的是失败次数。'
+                    ? weekly
+                      ? '本条周报展示的是失败次数。'
+                      : '本条日报展示的是失败次数。'
                     : undefined;
                 return (
                   <CiMetricPopover
                     key={JSON.stringify([observation.name, observation.value])}
                     label={observation.name}
+                    weekly={weekly}
                     note={note}
                   >
                     <li
@@ -991,6 +996,7 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
   journey,
   repo,
   day,
+  weekly,
   focus,
   scoring,
 }) => {
@@ -1197,6 +1203,7 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
                 ) : activeStage ? (
                   <StageDetailPanel
                     stage={activeStage}
+                    weekly={weekly}
                     platformFilter={platformFilter}
                     highlightKey={highlightKey}
                   />

@@ -1,4 +1,9 @@
-import OverviewRepoComparison from '../../../../UserJourney/OverviewDashboard/OverviewRepoComparison';
+import OverviewRepoComparison, {
+  OverviewToolbarSearch,
+  OverviewToolbarSelect,
+  overviewToolbarLabels,
+} from '../../../../UserJourney/OverviewDashboard/OverviewRepoComparison';
+import RepoManagementEntry from '../../../../UserJourney/OverviewDashboard/RepoManagementEntry';
 import {
   hasSparklineTrend,
   ScoreSparkline,
@@ -6,9 +11,10 @@ import {
 import { useCiRepoComparisonQuery } from '../../queries';
 import React from 'react';
 import Link from 'next/link';
+import { buildCiRepoManagementHref } from '../../../routes';
 import { useDebounce } from 'ahooks';
-import { FilterFilled, RightOutlined, SearchOutlined } from '@ant-design/icons';
-import { Alert, Dropdown, Input, Select, Table, Tooltip } from 'antd';
+import { RightOutlined } from '@ant-design/icons';
+import { Alert, Table, Tooltip } from 'antd';
 import type { TableProps } from 'antd';
 import {
   countPainProgress,
@@ -71,6 +77,7 @@ export const groupCiRepoCategories = (repos: RepoRow[]) => {
 
 type TeamRow = ReturnType<typeof buildCiAggregateRow>;
 type Props = {
+  org?: string;
   repos: CiRepoSummary[];
   issues: CiTopIssue[];
   trackingReady: boolean;
@@ -78,6 +85,7 @@ type Props = {
 };
 
 const CiRepoProgressSection: React.FC<Props> = ({
+  org,
   repos,
   issues,
   trackingReady,
@@ -87,7 +95,6 @@ const CiRepoProgressSection: React.FC<Props> = ({
   const [filters, setFilters] = React.useState({
     repo: '',
     team: '',
-    category: '',
     keyword: '',
   });
   const keyword = useDebounce(filters.keyword.trim(), { wait: 250 });
@@ -131,61 +138,6 @@ const CiRepoProgressSection: React.FC<Props> = ({
     value: team,
     label: team,
   }));
-  const categoryOptions = (repoQuery.data?.options.categories ?? []).map(
-    (category) => ({
-      value: category,
-      label: category,
-    })
-  );
-  const filterHeader = (
-    key: 'repo' | 'team',
-    label: string,
-    options: typeof repoOptions
-  ) => {
-    const value = filters[key];
-    return (
-      <span className="inline-flex items-center gap-1">
-        {label}
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            items: [
-              { key: 'all', label: '全部' },
-              ...options.map((option) => ({
-                key: `value:${option.value}`,
-                label: option.label,
-              })),
-            ],
-            selectedKeys: [value ? `value:${value}` : 'all'],
-            selectable: true,
-            style: { maxHeight: 320, overflowY: 'auto' },
-            onClick: ({ key: selected, domEvent }) => {
-              domEvent.stopPropagation();
-              setFilter(key, selected === 'all' ? '' : selected.slice(6));
-            },
-          }}
-        >
-          <button
-            type="button"
-            aria-label={`筛选${label}`}
-            aria-pressed={Boolean(value)}
-            title={
-              value
-                ? `当前筛选：${
-                    options.find((option) => option.value === value)?.label ??
-                    value
-                  }`
-                : `筛选${label}`
-            }
-            className="inline-flex h-5 w-5 items-center justify-center rounded-lg text-[var(--overview-slateLight)] hover:bg-[var(--overview-slateSoft)] aria-pressed:bg-[var(--overview-blueSoft)] aria-pressed:text-[var(--overview-blue)]"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <FilterFilled className="text-xs" />
-          </button>
-        </Dropdown>
-      </span>
-    );
-  };
   const groups = new Map<string, RepoRow[]>();
   rows.forEach((repo) =>
     groups.set(repo.teamName, [...(groups.get(repo.teamName) || []), repo])
@@ -283,14 +235,14 @@ const CiRepoProgressSection: React.FC<Props> = ({
   const repoColumns: TableProps<RepoRow>['columns'] = [
     indexColumn,
     {
-      title: filterHeader('repo', '仓库', repoOptions),
+      title: '仓库',
       dataIndex: 'slug',
       key: 'name',
       width: 210,
       sorter: (a, b) => a.slug.localeCompare(b.slug),
     },
     {
-      title: filterHeader('team', '责任团队', teamOptions),
+      title: '责任团队',
       dataIndex: 'teamName',
       width: 110,
       ellipsis: true,
@@ -335,7 +287,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
   const teamColumns: TableProps<TeamRow>['columns'] = [
     indexColumn,
     {
-      title: filterHeader('team', '责任团队', teamOptions),
+      title: '责任团队',
       dataIndex: 'name',
       key: 'name',
       width: 210,
@@ -542,42 +494,27 @@ const CiRepoProgressSection: React.FC<Props> = ({
       view={view}
       onViewChange={setView}
       actions={
-        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-          {view === 'team' && (
-            <Select
-              aria-label="筛选仓库"
-              placeholder="全部仓库"
-              className="overview-select min-w-[140px]"
-              options={repoOptions}
-              value={filters.repo || undefined}
-              onChange={(value) => setFilter('repo', value ?? '')}
-              showSearch
-              optionFilterProp="label"
-              allowClear
-            />
-          )}
-          <Select
-            aria-label="筛选仓库分类"
-            placeholder="全部仓库分类"
-            className="overview-select min-w-[140px]"
-            options={categoryOptions}
-            value={filters.category || undefined}
-            onChange={(value) => setFilter('category', value ?? '')}
-            showSearch
-            optionFilterProp="label"
-            allowClear
+        <RepoManagementEntry href={buildCiRepoManagementHref({ org })} />
+      }
+      filters={
+        <>
+          <OverviewToolbarSelect
+            {...overviewToolbarLabels.repo}
+            options={repoOptions}
+            value={filters.repo}
+            onChange={(value) => setFilter('repo', value)}
           />
-          <Input
-            className="!h-8 !w-56 max-w-full !border-[rgba(var(--overview-slateBorder-rgb),0.8)] !bg-[linear-gradient(180deg,var(--overview-white)_0%,var(--overview-slateSoft)_100%)] !px-3 !text-sm !shadow-[0_2px_6px_rgba(var(--overview-text-rgb),0.06)] [&.ant-input-affix-wrapper]:!rounded-2xl [&_.ant-input]:!bg-transparent"
-            aria-label="搜索仓库、团队或分类"
-            placeholder="搜索仓库、团队或分类"
+          <OverviewToolbarSelect
+            {...overviewToolbarLabels.team}
+            options={teamOptions}
+            value={filters.team}
+            onChange={(value) => setFilter('team', value)}
+          />
+          <OverviewToolbarSearch
             value={filters.keyword}
-            maxLength={100}
-            prefix={<SearchOutlined className="text-[var(--overview-slate)]" />}
-            allowClear
-            onChange={(event) => setFilter('keyword', event.target.value)}
+            onChange={(value) => setFilter('keyword', value)}
           />
-        </div>
+        </>
       }
     >
       {repoQuery.isError && (

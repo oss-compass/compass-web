@@ -2,6 +2,7 @@ import { toRepoProgressRow } from './cardRows';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
+import { useDebounce } from 'ahooks';
 import dynamic from 'next/dynamic';
 import { Alert, ConfigProvider } from 'antd';
 import { OVERVIEW_ANT_THEME } from './theme';
@@ -160,6 +161,8 @@ const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ org }) => {
   });
   const [repoFilter, setRepoFilter] = useState('');
   const [teamFilter, setTeamFilter] = useState('');
+  const [repoSearch, setRepoSearch] = useState('');
+  const repoKeyword = useDebounce(repoSearch.trim(), { wait: 250 });
   const [hardwareEnvFilter, setHardwareEnvFilter] = useState('');
   const [operatingSystemFilter, setOperatingSystemFilter] = useState('');
   const [repoSortKey, setRepoSortKey] = useState<RepoSortKey>('closeRate');
@@ -195,7 +198,6 @@ const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ org }) => {
     false
   );
   const [cardsPage, setCardsPage] = useState(1);
-  const [severityFilters, setSeverityFilters] = useState<string[]>([]);
   const [progressSort, setProgressSort] = useState<{
     key: string;
     order: 'asc' | 'desc';
@@ -224,11 +226,11 @@ const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ org }) => {
           : undefined,
       team: teamFilter || undefined,
       repo: repoFilter || undefined,
+      repoKeyword: repoKeyword || undefined,
       hardwareEnv: hardwareEnvFilter || undefined,
       operatingSystem: operatingSystemFilter || undefined,
       summaryOnly: true,
       hideBeat: captureMode,
-      severity: severityFilters,
       sortBy:
         progressSort.key !== 'none'
           ? progressSort.key
@@ -251,10 +253,10 @@ const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ org }) => {
       includeCommonIssues,
       teamFilter,
       repoFilter,
+      repoKeyword,
       hardwareEnvFilter,
       operatingSystemFilter,
       captureMode,
-      severityFilters,
       progressSort,
       teamSortKey,
       repoSortKey,
@@ -453,15 +455,20 @@ const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ org }) => {
   const summaryIssues: DashboardIssue[] = [];
   const teamRows = useMemo<TeamProgressRow[]>(
     () =>
-      (cardsResp?.teamItems ?? []).map((team) => ({
-        ...team,
-        summaryOnly: true,
-        issues: [],
-        repos: [],
-        trendRepos: trendRepos.filter(
-          (repo) => (repo.team || '未分配团队') === team.name
-        ),
-      })),
+      (cardsResp?.teamItems ?? []).map((team) => {
+        const matchingRepoIds = team.repoIds && new Set(team.repoIds);
+        return {
+          ...team,
+          summaryOnly: true,
+          issues: [],
+          repos: [],
+          trendRepos: trendRepos.filter((repo) =>
+            matchingRepoIds
+              ? matchingRepoIds.has(repo.id)
+              : (repo.team || '未分配团队') === team.name
+          ),
+        };
+      }),
     [cardsResp, trendRepos]
   );
 
@@ -684,7 +691,6 @@ const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ org }) => {
         common_only: commonOnly,
         hardware_env: hardwareEnvFilter || undefined,
         operating_system: operatingSystemFilter || undefined,
-        severity: severityFilters,
         bucket,
         repo: row.id,
       },
@@ -715,12 +721,12 @@ const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ org }) => {
         common_only: commonOnly,
         hardware_env: hardwareEnvFilter || undefined,
         operating_system: operatingSystemFilter || undefined,
-        severity: severityFilters,
         bucket,
         team: row.name,
+        repo: repoFilter || undefined,
         repo_ids: row.id.startsWith('category:')
           ? row.repos.map((repo) => repo.id)
-          : undefined,
+          : row.repoIds,
       },
     });
   };
@@ -837,6 +843,11 @@ const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ org }) => {
                   teamFilter={teamFilter}
                   teamOptions={teamOptions}
                   onTeamFilterChange={setTeamFilter}
+                  repoSearch={repoSearch}
+                  onRepoSearchChange={(value) => {
+                    setRepoSearch(value);
+                    setCardsPage(1);
+                  }}
                   hardwareEnvFilter={hardwareEnvFilter}
                   hardwareEnvOptions={hardwareEnvOptions}
                   onHardwareEnvFilterChange={setHardwareEnvFilter}
@@ -855,8 +866,6 @@ const OverviewDashboard: React.FC<OverviewDashboardProps> = ({ org }) => {
                         ? cardsError.message
                         : undefined,
                     onPageChange: setCardsPage,
-                    severityFilters,
-                    onSeverityChange: setSeverityFilters,
                     onProgressSortChange: handleProgressSortChange,
                   }}
                   autoExpandAllTeams={autoExpandAllTeams}

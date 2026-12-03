@@ -1,4 +1,10 @@
 import { useRepoBenchmarkDetail } from './useRepoBenchmarkDetail';
+import OverviewRepoComparison, {
+  overviewToolbarActionClassName,
+  OverviewToolbarSearch,
+  OverviewToolbarSelect,
+  overviewToolbarLabels,
+} from './OverviewRepoComparison';
 import PagedTeamRepos, { type RemoteCards } from './PagedTeamRepos';
 import React, {
   useCallback,
@@ -21,8 +27,6 @@ import {
   Grid,
   Input,
   Modal,
-  Segmented,
-  Select,
   Table,
   Tag,
   Tooltip,
@@ -31,8 +35,6 @@ import {
 } from 'antd';
 import { CheckOutlined, FilterFilled, RightOutlined } from '@ant-design/icons';
 import type { TableProps } from 'antd';
-import { SEVERITY_CFG } from './constants';
-import { SeverityBadge } from './Badges';
 import {
   getDevxNodeKey,
   isActiveRerunJob,
@@ -67,7 +69,6 @@ import type {
   ProgressView,
   RepoProgressRow,
   RepoSortKey,
-  Severity,
   TeamProgressRow,
   TeamSortKey,
 } from './types';
@@ -105,26 +106,16 @@ import {
   formatScore,
   getReportDisplayText,
   normalizeHardwareEnv,
-  normalizeSeverity,
   toSuccessRate,
 } from './utils';
 
-const { Link, Title } = Typography;
+const { Link } = Typography;
 export type ProgressMetricSortKey =
   | 'none'
   | 'pending'
   | 'inProgress'
   | 'resolved';
 export type ProgressMetricSortOrder = 'asc' | 'desc';
-
-type KnownSeverity = Exclude<Severity, ''>;
-
-const SEVERITY_ORDER: KnownSeverity[] = [
-  'P0_BLOCKER',
-  'P1_CRITICAL',
-  'P2_MAJOR',
-  'P3_MINOR',
-];
 
 const BEAT_REPO_IDS = new Set<string>();
 
@@ -539,6 +530,8 @@ type RepoProgressSectionProps = {
   teamFilter: string;
   teamOptions: string[];
   onTeamFilterChange: (team: string) => void;
+  repoSearch: string;
+  onRepoSearchChange: (value: string) => void;
   hardwareEnvFilter: string;
   hardwareEnvOptions: string[];
   onHardwareEnvFilterChange: (hardwareEnv: string) => void;
@@ -583,6 +576,8 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
   teamFilter,
   teamOptions,
   onTeamFilterChange,
+  repoSearch,
+  onRepoSearchChange,
   hardwareEnvFilter,
   hardwareEnvOptions,
   onHardwareEnvFilterChange,
@@ -717,19 +712,6 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
     valueType: 'score',
   });
 
-  const [localSeverityFilters, setLocalSeverityFilters] = useState<
-    KnownSeverity[]
-  >(() =>
-    currentTab === 'key'
-      ? ['P0_BLOCKER', 'P1_CRITICAL']
-      : ['P0_BLOCKER', 'P1_CRITICAL', 'P2_MAJOR', 'P3_MINOR']
-  );
-  const severityFilters = (remoteCards?.severityFilters ??
-    localSeverityFilters) as KnownSeverity[];
-  const setSeverityFilters = (values: KnownSeverity[]) => {
-    if (remoteCards) remoteCards.onSeverityChange(values);
-    else setLocalSeverityFilters(values);
-  };
   const onProgressSortChange = remoteCards?.onProgressSortChange;
   useEffect(() => {
     onProgressSortChange?.(progressSortKey, progressSortOrder);
@@ -1586,23 +1568,6 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
     [loadOperatorUser, loadRerunRecords, operatorUser, rerunStatusMap]
   );
 
-  const severityFilterSet = useMemo(
-    () => new Set(severityFilters),
-    [severityFilters]
-  );
-
-  const getFilteredIssues = useCallback(
-    (issues: DashboardIssue[]) => {
-      if (!severityFilters.length) return issues;
-      return issues.filter((issue) =>
-        severityFilterSet.has(
-          normalizeSeverity(issue.severity) as KnownSeverity
-        )
-      );
-    },
-    [severityFilterSet, severityFilters.length]
-  );
-
   const repoDerived = useMemo(() => {
     const map = new Map<
       string,
@@ -1615,7 +1580,7 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
       }
     >();
     repoRows.forEach((row) => {
-      const issues = getFilteredIssues(row.issues);
+      const issues = row.issues;
       map.set(row.id, {
         issues,
         metrics: row.summaryOnly
@@ -1627,7 +1592,7 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
       });
     });
     return map;
-  }, [getFilteredIssues, repoRows]);
+  }, [repoRows]);
 
   const teamDerived = useMemo(() => {
     const map = new Map<
@@ -1641,7 +1606,7 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
       }
     >();
     teamRows.forEach((row) => {
-      const issues = getFilteredIssues(row.issues);
+      const issues = row.issues;
       map.set(row.id, {
         issues,
         metrics: row.summaryOnly
@@ -1656,7 +1621,7 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
       });
     });
     return map;
-  }, [getFilteredIssues, teamRows]);
+  }, [teamRows]);
 
   const sortedByProgressMetric = useCallback(
     <T extends RepoProgressRow | TeamProgressRow>(rows: T[]) => {
@@ -1670,11 +1635,10 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
 
         const leftMetrics =
           ('repos' in left ? teamDerived : repoDerived).get(left.id)?.metrics ??
-          buildMetricSummaryFromPainRows(getFilteredIssues(left.issues));
+          buildMetricSummaryFromPainRows(left.issues);
         const rightMetrics =
           ('repos' in right ? teamDerived : repoDerived).get(right.id)
-            ?.metrics ??
-          buildMetricSummaryFromPainRows(getFilteredIssues(right.issues));
+            ?.metrics ?? buildMetricSummaryFromPainRows(right.issues);
 
         const leftValue = leftMetrics[progressSortKey] ?? 0;
         const rightValue = rightMetrics[progressSortKey] ?? 0;
@@ -1690,14 +1654,7 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
         );
       });
     },
-    [
-      remoteCards,
-      getFilteredIssues,
-      progressSortKey,
-      progressSortOrder,
-      repoDerived,
-      teamDerived,
-    ]
+    [remoteCards, progressSortKey, progressSortOrder, repoDerived, teamDerived]
   );
 
   const handleRepoSortWithReset = useCallback(
@@ -3217,18 +3174,6 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
   const emptyText =
     progressView === 'team' ? '暂无匹配责任团队' : '暂无匹配仓库';
 
-  const SUMMARY_SELECT_H = 32;
-  const filterSelectCls =
-    '[&_.ant-select-arrow]:text-[var(--overview-slate)] [&_.ant-select-selection-item]:!text-sm [&_.ant-select-selection-item]:!font-semibold [&_.ant-select-selection-item]:!text-[var(--overview-text)] [&_.ant-select-selector]:!rounded-r-2xl [&_.ant-select-selector]:!rounded-l-none [&_.ant-select-selector]:!border [&_.ant-select-selector]:!border-l-0 [&_.ant-select-selector]:!border-[rgba(var(--overview-slateBorder-rgb),0.8)] [&_.ant-select-selector]:!bg-[linear-gradient(180deg,var(--overview-white)_0%,var(--overview-slateSoft)_100%)] [&_.ant-select-selector]:!px-3 [&_.ant-select-selector]:!shadow-[0_2px_6px_rgba(var(--overview-text-rgb),0.06)] [&_.ant-select-selection-item]:!flex [&_.ant-select-selection-item]:!items-center';
-  const FilterLabelTag: React.FC<{ text: string }> = ({ text }) => (
-    <span
-      style={{ height: SUMMARY_SELECT_H, lineHeight: `${SUMMARY_SELECT_H}px` }}
-      className="inline-flex items-center whitespace-nowrap rounded-l-2xl border border-r-0 border-[rgba(var(--overview-slateBorder-rgb),0.8)] bg-[var(--overview-slateSoft)] px-2.5 text-xs font-medium text-[var(--overview-slate)] shadow-[0_2px_6px_rgba(var(--overview-text-rgb),0.06)]"
-    >
-      {text}
-    </span>
-  );
-
   const downloadBlob = (blob: Blob, filename: string) => {
     const href = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -3269,7 +3214,9 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
       search.set('view', progressView);
       search.set('hide_beat', String(hideBeatRepos));
 
-      severityFilters.forEach((sev) => search.append('severity', sev));
+      if (remoteCards?.params.repoKeyword) {
+        search.set('repo_keyword', remoteCards.params.repoKeyword);
+      }
 
       const isRepoView = progressView === 'repo';
       search.set('sort_key', isRepoView ? repoSortKey : teamSortKey);
@@ -3327,92 +3274,38 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
   return (
     <>
       {messageContextHolder}
-      <Title level={4} className="oj-section-title">
-        进展
-      </Title>
-      <div className="section-card">
-        <div className="tab-bar progress-toolbar-row">
-          <Segmented
-            className="overview-segmented"
-            value={progressView}
-            onChange={(value) => onProgressViewChange(value as ProgressView)}
-            options={[
-              { label: '责任团队', value: 'team' },
-              { label: '仓库', value: 'repo' },
-            ]}
-          />
-          <div className="team-filter overview-filter-group">
-            <div className="flex items-center">
-              <FilterLabelTag text="仓库" />
-              <Select
-                value={repoFilter || undefined}
-                onChange={(value) => onRepoFilterChange(value ?? '')}
-                allowClear
-                placeholder="全部仓库"
-                style={{ height: SUMMARY_SELECT_H }}
-                className={`${filterSelectCls} min-w-[140px]`}
-                popupMatchSelectWidth={false}
-                popupClassName="overview-select-dropdown"
-                getPopupContainer={(node) => node.parentElement ?? node}
-                options={repoOptions}
-              />
-            </div>
-            <div className="flex items-center">
-              <FilterLabelTag text="团队" />
-              <Select
-                value={teamFilter || undefined}
-                onChange={(value) => onTeamFilterChange(value ?? '')}
-                allowClear
-                placeholder="全部团队"
-                style={{ height: SUMMARY_SELECT_H }}
-                className={`${filterSelectCls} min-w-[140px]`}
-                popupMatchSelectWidth={false}
-                popupClassName="overview-select-dropdown"
-                getPopupContainer={(node) => node.parentElement ?? node}
-                options={teamOptions.map((team) => ({
-                  value: team,
-                  label: team,
-                }))}
-              />
-            </div>
-            <div className="flex items-center">
-              <FilterLabelTag text="严重程度" />
-              <Select
-                mode="multiple"
-                value={severityFilters}
-                onChange={(values) =>
-                  setSeverityFilters(values as Exclude<Severity, ''>[])
-                }
-                allowClear
-                placeholder="全部严重程度"
-                maxTagCount="responsive"
-                style={{ height: SUMMARY_SELECT_H }}
-                className={`${filterSelectCls} min-w-[220px]`}
-                popupMatchSelectWidth={false}
-                popupClassName="overview-select-dropdown"
-                getPopupContainer={(node) => node.parentElement ?? node}
-                optionRender={(option) => (
-                  <SeverityBadge severity={String(option.value)} />
-                )}
-                tagRender={({ value, label, closable, onClose, isMaxTag }) =>
-                  isMaxTag ? (
-                    <span className="px-1.5 text-xs">{label}</span>
-                  ) : (
-                    <SeverityBadge
-                      severity={String(value)}
-                      onClose={closable ? onClose : undefined}
-                    />
-                  )
-                }
-                options={SEVERITY_ORDER.map((severity) => ({
-                  value: severity,
-                  label: SEVERITY_CFG[severity].label,
-                }))}
-              />
-            </div>
+      <OverviewRepoComparison
+        title="进展"
+        view={progressView}
+        onViewChange={onProgressViewChange}
+        filters={
+          <>
+            <OverviewToolbarSelect
+              {...overviewToolbarLabels.repo}
+              value={repoFilter}
+              onChange={onRepoFilterChange}
+              options={repoOptions}
+            />
+            <OverviewToolbarSelect
+              {...overviewToolbarLabels.team}
+              value={teamFilter}
+              onChange={onTeamFilterChange}
+              options={teamOptions.map((team) => ({
+                value: team,
+                label: team,
+              }))}
+            />
+            <OverviewToolbarSearch
+              value={repoSearch}
+              onChange={onRepoSearchChange}
+            />
+          </>
+        }
+        actions={
+          <>
             <button
               type="button"
-              className="inline-flex items-center rounded-full border border-[rgba(var(--overview-slateBorder-rgb),0.8)] bg-[linear-gradient(180deg,var(--overview-white)_0%,var(--overview-slateSoft)_100%)] px-3 py-1.5 text-sm font-semibold text-[var(--overview-slateDark)] shadow-[0_2px_6px_rgba(var(--overview-text-rgb),0.06)] transition-colors hover:bg-[var(--overview-slateSoft)]"
+              className={overviewToolbarActionClassName}
               onClick={() => {
                 void openRepoManagementAccess(null);
               }}
@@ -3421,7 +3314,7 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
             </button>
             <button
               type="button"
-              className="inline-flex items-center rounded-full border border-[rgba(var(--overview-slateBorder-rgb),0.8)] bg-[linear-gradient(180deg,var(--overview-white)_0%,var(--overview-slateSoft)_100%)] px-3 py-1.5 text-sm font-semibold text-[var(--overview-slateDark)] shadow-[0_2px_6px_rgba(var(--overview-text-rgb),0.06)] transition-colors hover:bg-[var(--overview-slateSoft)]"
+              className={overviewToolbarActionClassName}
               onClick={() => {
                 void openTaskManagementAccess(null);
               }}
@@ -3431,14 +3324,14 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
             <button
               type="button"
               disabled={exportingCsv}
-              className="inline-flex items-center rounded-full border border-[rgba(var(--overview-slateBorder-rgb),0.8)] bg-[linear-gradient(180deg,var(--overview-white)_0%,var(--overview-slateSoft)_100%)] px-3 py-1.5 text-sm font-semibold text-[var(--overview-slateDark)] shadow-[0_2px_6px_rgba(var(--overview-text-rgb),0.06)] transition-colors hover:bg-[var(--overview-slateSoft)] disabled:cursor-not-allowed disabled:opacity-60"
+              className={`${overviewToolbarActionClassName} disabled:cursor-not-allowed disabled:opacity-60`}
               onClick={handleExportCsv}
             >
               {exportingCsv ? '导出中...' : '导出'}
             </button>
-          </div>
-        </div>
-
+          </>
+        }
+      >
         {remoteCards?.error && (
           <Alert type="error" message={remoteCards.error} />
         )}
@@ -3490,7 +3383,7 @@ const RepoProgressSection: React.FC<RepoProgressSectionProps> = ({
             locale={{ emptyText }}
           />
         )}
-      </div>
+      </OverviewRepoComparison>
       <CloseRateTrendModal
         open={closeRateModal.open}
         title={closeRateModal.title}

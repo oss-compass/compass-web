@@ -132,6 +132,9 @@ export const buildCiExperienceHref = (
   query?: ExperienceRouteQuery
 ) => buildExperienceModuleHref('ci-experience', scope, query);
 
+export const buildCiRepoManagementHref = (scope: ExperienceRouteScope = {}) =>
+  `${getExperienceBasePath(scope)}/ci-experience/repo-management`;
+
 export const buildLegacyCommunityRepoManagementHref = (
   scope: ExperienceRouteScope = {}
 ) => {

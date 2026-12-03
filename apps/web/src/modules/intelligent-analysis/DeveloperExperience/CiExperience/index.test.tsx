@@ -122,6 +122,52 @@ it('shows the newest full dates first and stores the selected day in the URL', (
   );
 });
 
+it('selects a weekly report separately from a daily report on the same date', () => {
+  const week = { week_start: '2026-11-02', week_end: '2026-11-08' };
+  (useCiReportPageQuery as jest.Mock).mockImplementation((_repo, period) => ({
+    data: {
+      ...current,
+      available_weeks: [week],
+      ...(period === 'week:2026-11-02'
+        ? { selected_day: week.week_start, selected_week: week }
+        : {}),
+    },
+    isLoading: false,
+  }));
+  router.query = { repo: 'runtime', day: '2026-11-02' };
+  const { rerender } = render(<CiExperience />);
+  const select = screen.getByRole('combobox', { name: '日期' });
+  expect(
+    within(select).getByRole('option', {
+      name: '周报 2026-11-02 至 2026-11-08',
+    })
+  ).toHaveValue('week:2026-11-02');
+  fireEvent.change(select, { target: { value: 'week:2026-11-02' } });
+  expect(router.push).toHaveBeenLastCalledWith(
+    { pathname: '/report', query: { repo: 'runtime', week: '2026-11-02' } },
+    undefined,
+    { shallow: true }
+  );
+  router.query = { repo: 'runtime', week: '2026-11-02' };
+  rerender(<CiExperience />);
+  expect(useCiReportPageQuery).toHaveBeenLastCalledWith(
+    'runtime',
+    'week:2026-11-02',
+    true
+  );
+  expect(screen.getByRole('combobox', { name: '日期' })).toHaveValue(
+    'week:2026-11-02'
+  );
+  fireEvent.change(screen.getByRole('combobox', { name: '日期' }), {
+    target: { value: '2026-11-02' },
+  });
+  expect(router.push).toHaveBeenLastCalledWith(
+    { pathname: '/report', query: { repo: 'runtime', day: '2026-11-02' } },
+    undefined,
+    { shallow: true }
+  );
+});
+
 it('resets the date for a new repository and restores it on browser back navigation', () => {
   const previousQuery = { repo: 'runtime', day: '2026-11-02' };
   router.query = previousQuery;
