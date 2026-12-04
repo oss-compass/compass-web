@@ -233,7 +233,13 @@ const PainLevelConfirmModal: React.FC<Props> = ({
   const currentStepIndex = isCurrentNonProjectIssue
     ? 0
     : Math.max(stepSequence.indexOf(displayedStepStatus), 0);
-  const previousStep = stepSequence[currentStepIndex - 1];
+  const activeStepIndex = stepSequence.indexOf(activeDisplayStep as PainStatus);
+  const previousStep = stepSequence[activeStepIndex - 1];
+  const previousStepButton = previousStep !== undefined && (
+    <Button disabled={submitting} onClick={() => setSelectedStep(previousStep)}>
+      上一步
+    </Button>
+  );
 
   const openRollback = useCallback((target: PainStatus) => {
     setRollbackTarget(target);
@@ -441,35 +447,27 @@ const PainLevelConfirmModal: React.FC<Props> = ({
         },
       }}
       destroyOnHidden
-      footer={(defaultFooter) => (
-        <>
-          {!showHistory &&
-            !isReviewingHistoryStep &&
-            previousStep !== undefined && (
-              <Button
-                disabled={submitting}
-                onClick={() => setSelectedStep(previousStep)}
-              >
-                上一步
-              </Button>
-            )}
-          {useCustomFooter ? (
-            <ModalFooter
-              showHistory={showHistory}
-              setShowHistory={setShowHistory}
-              isReviewingHistoryStep={isReviewingHistoryStep}
-              onCancel={onCancel}
-              isCurrentNonProjectIssue={isCurrentNonProjectIssue}
-              currentStatus={currentStatus}
-              showRetestDecision={showRetestDecision}
-              rollbackTargets={rollbackTargets}
-              onRollback={openRollback}
-            />
-          ) : (
-            defaultFooter
-          )}
-        </>
-      )}
+      footer={(defaultFooter) =>
+        useCustomFooter ? (
+          <ModalFooter
+            showHistory={showHistory}
+            setShowHistory={setShowHistory}
+            isReviewingHistoryStep={isReviewingHistoryStep}
+            onCancel={onCancel}
+            isCurrentNonProjectIssue={isCurrentNonProjectIssue}
+            currentStatus={currentStatus}
+            showRetestDecision={showRetestDecision}
+            rollbackTargets={rollbackTargets}
+            onRollback={openRollback}
+            previousStepButton={previousStepButton}
+          />
+        ) : (
+          <>
+            {previousStepButton}
+            {defaultFooter}
+          </>
+        )
+      }
     >
       <div className="space-y-6">
         <div className="rounded-lg bg-slate-50 p-4">

@@ -19,6 +19,7 @@ const repo = (
     slug,
     teamName: '算子',
     scoreOverall,
+    scoreHistory: [],
     issues,
   } as unknown as RepoRow);
 
@@ -51,6 +52,29 @@ describe('community engineering repository category aggregation', () => {
       closeRate: 100,
       repos: [],
     });
+  });
+
+  it('averages observed scores by date without treating missing scores as zero', () => {
+    const result = buildCiAggregateRow('算子', [
+      {
+        ...repo('ops-nn', 80, []),
+        scoreHistory: [
+          { date: '2026-11-28', score: 80 },
+          { date: '2026-11-27', score: 0 },
+        ],
+      },
+      {
+        ...repo('ops-tensor', 90, []),
+        scoreHistory: [
+          { date: '2026-11-27', score: null },
+          { date: '2026-11-28', score: 90 },
+        ],
+      },
+    ]);
+    expect(result.scoreHistory).toEqual([
+      { date: '2026-11-27', score: 0 },
+      { date: '2026-11-28', score: 85 },
+    ]);
   });
 });
 

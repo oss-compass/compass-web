@@ -25,18 +25,24 @@ it.each([
   [
     PainStatus.CONFIRMED_PENDING_FIX,
     /^提\s*交$/,
-    '回退到待确认',
+    ['回退到待确认'],
     PainStatus.TO_BE_CONFIRMED,
   ],
   [
     PainStatus.FIXED_PENDING_RETEST,
     /^关\s*闭$/,
-    '回退到已确认待修复',
+    ['回退到已确认待修复'],
     PainStatus.CONFIRMED_PENDING_FIX,
+  ],
+  [
+    PainStatus.FIXED_PENDING_RETEST,
+    /^关\s*闭$/,
+    ['回退到已确认待修复', '回退到待确认'],
+    PainStatus.TO_BE_CONFIRMED,
   ],
 ])(
   'opens the previous step from status %s before submitting a rollback',
-  async (status, footerAction, rollbackAction, targetStatus) => {
+  async (status, footerAction, rollbackActions, targetStatus) => {
     jest.mocked(fetchOverviewCommonIssues).mockResolvedValue({ items: [] });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { cacheTime: 0 } },
@@ -69,9 +75,19 @@ it.each([
     );
 
     expect(screen.getByRole('button', { name: footerAction })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: rollbackAction })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '上一步' }));
-    fireEvent.click(screen.getByRole('button', { name: rollbackAction }));
+    for (const action of rollbackActions) {
+      expect(screen.queryByRole('button', { name: action })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '上一步' }));
+      expect(screen.getByRole('button', { name: action })).toBeEnabled();
+    }
+    if (targetStatus === PainStatus.TO_BE_CONFIRMED) {
+      expect(screen.queryByRole('button', { name: '上一步' })).toBeNull();
+    }
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: rollbackActions[rollbackActions.length - 1],
+      })
+    );
     expect(onSubmit).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByPlaceholderText('请输入操作人'), {

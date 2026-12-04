@@ -50,6 +50,57 @@ const repos: CiRepoSummary[] = rows.map(({ repo, slug }) => ({
   scoreMetrics: [],
 }));
 
+it('keeps the team report blank and aligns the expanded repository cells', async () => {
+  (compassApiFetch as jest.Mock).mockResolvedValue({
+    items: [{ ...rows[1], repoCategory: '未分类' }],
+    options: { repos: [], teams: [] },
+  });
+  const client = new QueryClient();
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
+      <CiRepoProgressSection
+        repos={[{ ...repos[1], latestDay: '2026-11-28' }]}
+        issues={[]}
+        trackingReady={false}
+        reportHref={(repo, day) => `/report?repo=${repo}&day=${day}`}
+      />
+    </QueryClientProvider>
+  );
+  try {
+    const expand = await screen.findByRole('button', { name: '展开运行时' });
+    const team = screen
+      .getAllByRole('row')
+      .find((row) => within(row).queryByRole('button', { name: '展开运行时' }));
+    const teamCells = within(team!).getAllByRole('cell');
+    expect(
+      screen.getByRole('columnheader', { name: '负责仓库' })
+    ).toBeVisible();
+    expect(teamCells[2]).toHaveTextContent('1 个');
+    expect(teamCells[7]).toHaveTextContent(/^-$/);
+    expect(screen.queryByRole('link', { name: '2026-11-28' })).toBeNull();
+
+    fireEvent.click(expand);
+    const expanded = within(
+      screen.getByRole('table', { name: '运行时负责仓库' })
+    );
+    const report = expanded.getByRole('link', { name: '2026-11-28' });
+    const repoCells = expanded.getAllByRole('cell');
+    expect(repoCells[0]).toBeEmptyDOMElement();
+    expect(within(repoCells[1]).getByText('runtime')).toHaveClass(
+      'overview-expanded-repo-name'
+    );
+    expect(repoCells[2]).toHaveTextContent(/^-$/);
+    expect(repoCells[4]).toHaveTextContent(/^-$/);
+    expect(report).toHaveAttribute(
+      'href',
+      '/report?repo=runtime&day=2026-11-28'
+    );
+  } finally {
+    unmount();
+    client.clear();
+  }
+});
+
 it('requests the server for active filters and shares its results across both table views', async () => {
   const options = {
     repos: rows.map(({ repo, slug }) => ({ value: repo, label: slug })),

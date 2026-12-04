@@ -1092,6 +1092,7 @@ export const ModalFooter: React.FC<{
   showRetestDecision: boolean;
   rollbackTargets: PainStatus[];
   onRollback: (target: PainStatus) => void;
+  previousStepButton: React.ReactNode;
 }> = ({
   showHistory,
   setShowHistory,
@@ -1102,6 +1103,7 @@ export const ModalFooter: React.FC<{
   showRetestDecision,
   rollbackTargets,
   onRollback,
+  previousStepButton,
 }) => {
   if (showHistory) {
     return (
@@ -1114,6 +1116,7 @@ export const ModalFooter: React.FC<{
   if (isReviewingHistoryStep) {
     return (
       <div className="flex items-center justify-end gap-2">
+        {previousStepButton}
         {currentStatus !== PainStatus.TO_BE_CONFIRMED
           ? rollbackTargets.map((target) => (
               <Button
@@ -1145,22 +1148,18 @@ export const ModalFooter: React.FC<{
     );
   }
 
-  if (currentStatus === PainStatus.RETESTED_FAILED) {
-    return (
-      <Button key="close-retest-failed" onClick={onCancel}>
-        关闭
-      </Button>
-    );
-  }
-
   if (
+    currentStatus === PainStatus.RETESTED_FAILED ||
     currentStatus === PainStatus.FIXED_PENDING_RETEST ||
     (currentStatus >= PainStatus.RETESTING && !showRetestDecision)
   ) {
     return (
-      <Button key="close" onClick={onCancel}>
-        关闭
-      </Button>
+      <>
+        {previousStepButton}
+        <Button key="close" onClick={onCancel}>
+          关闭
+        </Button>
+      </>
     );
   }
 

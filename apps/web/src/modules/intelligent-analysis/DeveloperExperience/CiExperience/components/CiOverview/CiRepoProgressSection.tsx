@@ -34,6 +34,12 @@ const CiIssueListModal = dynamic(() =>
 );
 
 const PROGRESS_STATUS = ['pending', 'confirmed', 'fixed'] as const;
+const TEAM_COLUMN_WIDTHS = [64, 210, 110, 138, 230, 110, 100, 110] as const;
+const TEAM_TABLE_WIDTH = TEAM_COLUMN_WIDTHS.reduce(
+  (total, width) => total + width,
+  0
+);
+const EMPTY_CELL = '-';
 
 export type RepoRow = CiRepoSummary & {
   teamName: string;
@@ -46,6 +52,20 @@ export const buildCiAggregateRow = (name: string, repos: RepoRow[]) => {
     .map((repo) => repo.scoreOverall)
     .filter((score): score is number => score != null);
   const progress = countPainProgress(issues);
+  const scoresByDay = new Map<string, { total: number; count: number }>();
+  repos.forEach((repo) => {
+    repo.scoreHistory.forEach(({ date, score }) => {
+      if (score === null) return;
+      const current = scoresByDay.get(date) ?? { total: 0, count: 0 };
+      scoresByDay.set(date, {
+        total: current.total + score,
+        count: current.count + 1,
+      });
+    });
+  });
+  const scoreHistory = Array.from(scoresByDay)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([date, { total, count }]) => ({ date, score: total / count }));
   return {
     id: name,
     name,
@@ -55,6 +75,7 @@ export const buildCiAggregateRow = (name: string, repos: RepoRow[]) => {
       : null,
     ...progress,
     closeRate: progress.rate,
+    scoreHistory,
     issues,
     repos,
   };
@@ -150,7 +171,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
   const openIssues = (title: string, values: CiTopIssue[]) =>
     setDetail({ title, issues: values });
   const progressCell = (title: string, values: CiTopIssue[]) => {
-    if (!trackingReady) return '—';
+    if (!trackingReady) return EMPTY_CELL;
     const counts = countPainProgress(values);
     return (
       <div onClick={(event) => event.stopPropagation()}>
@@ -186,7 +207,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
         {values.length}
       </button>
     ) : (
-      '—'
+      EMPTY_CELL
     );
   const scoreCell = (
     score: number | null,
@@ -197,7 +218,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
       <div className="overview-close-rate-cell">
         {hasSparklineTrend(values) ? <ScoreSparkline values={values} /> : null}
         <span className="text-sm font-semibold text-[var(--overview-slateDark)]">
-          {score?.toFixed(1) ?? '—'}
+          {score?.toFixed(1) ?? EMPTY_CELL}
         </span>
       </div>
     );
@@ -210,7 +231,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
         </span>
       </Tooltip>
     ) : (
-      '—'
+      EMPTY_CELL
     );
   const reportCell = (repo?: RepoRow) =>
     repo?.latestDay ? (
@@ -222,11 +243,11 @@ const CiRepoProgressSection: React.FC<Props> = ({
         {repo.latestDay}
       </Link>
     ) : (
-      '—'
+      EMPTY_CELL
     );
   const indexColumn = {
     title: '序号',
-    width: 64,
+    width: TEAM_COLUMN_WIDTHS[0],
     align: 'center' as const,
     render: (_value: unknown, _row: unknown, index: number) => (
       <span className="row-num">{index + 1}</span>
@@ -290,7 +311,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
       title: '责任团队',
       dataIndex: 'name',
       key: 'name',
-      width: 210,
+      width: TEAM_COLUMN_WIDTHS[1],
       align: 'left',
       sorter: (a, b) => a.name.localeCompare(b.name, 'zh-CN'),
       render: (name: string, team) => (
@@ -320,43 +341,48 @@ const CiRepoProgressSection: React.FC<Props> = ({
       ),
     },
     {
-      title: '仓库数',
+      title: '负责仓库',
       dataIndex: 'repoCount',
-      width: 110,
+      key: 'repoCount',
+      width: TEAM_COLUMN_WIDTHS[2],
       sorter: (a, b) => a.repoCount - b.repoCount,
+      render: (count: number) => `${count} 个`,
     },
     {
       title: '综合体验评分',
       dataIndex: 'score',
       key: 'score',
-      width: 138,
+      width: TEAM_COLUMN_WIDTHS[3],
       sorter: (a, b) => (a.score ?? -1) - (b.score ?? -1),
-      render: (score: number | null) => scoreCell(score),
+      render: (score: number | null, team) =>
+        scoreCell(score, team.scoreHistory),
     },
     {
       title: '问题处理进展',
-      width: 230,
+      width: TEAM_COLUMN_WIDTHS[4],
       render: (_value, team) => progressCell(team.name, team.issues),
     },
     {
-      title: '总问题数',
+      title: '问题数',
       key: 'total',
-      width: 110,
+      width: TEAM_COLUMN_WIDTHS[5],
       sorter: (a, b) => a.total - b.total,
       render: (_value, team) => totalCell(team.name, team.issues),
     },
     {
       title: '闭环率',
       key: 'rate',
-      width: 100,
+      width: TEAM_COLUMN_WIDTHS[6],
       sorter: (a, b) => a.rate - b.rate,
       render: (_value, team) => rateCell(team.issues),
     },
     {
       title: '最新报告',
       key: 'day',
-      width: 110,
-      render: (_value, team) => reportCell(latestReport(team.repos)),
+      width: TEAM_COLUMN_WIDTHS[7],
+      render: () => (
+        <span className="text-[var(--overview-slateLight)]">{EMPTY_CELL}</span>
+      ),
     },
   ];
   const sortRepos = (values: RepoRow[]) =>
@@ -392,13 +418,14 @@ const CiRepoProgressSection: React.FC<Props> = ({
     />
   );
   const renderExpandedTeam = (team: TeamRow) => (
-    <div className="overview-expanded-wrap">
+    <div className="overview-expanded-rows">
       <table
+        aria-label={`${team.name}负责仓库`}
         className="overview-expanded-table"
-        style={{ width: '100%', tableLayout: 'fixed' }}
+        style={{ minWidth: TEAM_TABLE_WIDTH }}
       >
         <colgroup>
-          {[64, 210, 110, 138, 230, 110, 100, 110].map((width, index) => (
+          {TEAM_COLUMN_WIDTHS.map((width, index) => (
             <col key={index} style={{ width }} />
           ))}
         </colgroup>
@@ -419,7 +446,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
                     <td className="overview-expanded-cell overview-expanded-cell-name">
                       <button
                         type="button"
-                        className="overview-expand-label"
+                        className="overview-expand-label w-full text-left text-sm text-[var(--overview-slateDark)]"
                         aria-expanded={!hidden}
                         onClick={() =>
                           setCollapsed((previous) =>
@@ -441,7 +468,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
                       {category.repos.length} 个
                     </td>
                     <td className="overview-expanded-cell">
-                      {scoreCell(aggregate.score)}
+                      {scoreCell(aggregate.score, aggregate.scoreHistory)}
                     </td>
                     <td className="overview-expanded-cell">
                       {progressCell(category.label, aggregate.issues)}
@@ -459,12 +486,23 @@ const CiRepoProgressSection: React.FC<Props> = ({
                 )}
                 {(!grouped || !hidden) &&
                   category.repos.map((repo, index) => (
-                    <tr key={repo.repo}>
-                      <td className="overview-expanded-cell">{index + 1}</td>
+                    <tr
+                      key={repo.repo}
+                      className="overview-expanded-row"
+                      style={{ animationDelay: `${index * 50}ms` }}
+                    >
+                      <td className="overview-expanded-cell overview-expanded-cell-index" />
                       <td className="overview-expanded-cell overview-expanded-cell-name">
-                        {repo.slug}
+                        <span
+                          className="overview-expanded-repo-name"
+                          style={grouped ? { paddingLeft: 20 } : undefined}
+                        >
+                          {repo.slug}
+                        </span>
                       </td>
-                      <td className="overview-expanded-cell">—</td>
+                      <td className="overview-expanded-cell overview-expanded-cell-empty">
+                        {EMPTY_CELL}
+                      </td>
                       <td className="overview-expanded-cell">
                         {scoreCell(repo.scoreOverall, repo.scoreHistory)}
                       </td>
@@ -546,7 +584,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
           locale={{
             emptyText: filtering || repoQuery.isError ? '' : '暂无匹配责任团队',
           }}
-          scroll={{ x: 1172 }}
+          scroll={{ x: TEAM_TABLE_WIDTH }}
           onChange={(_pagination, _filters, sorter) => {
             const item = Array.isArray(sorter) ? sorter[0] : sorter;
             setSort({
