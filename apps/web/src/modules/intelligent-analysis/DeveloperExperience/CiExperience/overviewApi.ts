@@ -14,6 +14,7 @@ export type CiPainIssue = Pick<
 > & {
   problemKey: string;
   lastSeenDay?: string;
+  detected?: boolean;
   pri: CiPri;
   status: TrackingStatus;
   title: string;
@@ -23,12 +24,18 @@ export type CiPainIssue = Pick<
   impact: Partial<CiProblemImpact>;
 };
 
-export type CiPainReport = TrackingScope & {
+export type CiPainReport = Pick<TrackingScope, 'org' | 'repo' | 'workflow'> & {
+  day: string;
+  week?: string;
   slug: string;
   issues: CiPainIssue[];
 };
 
-export type CiPainOverview = { reports: CiPainReport[] };
+export type CiPainOverview = {
+  reports: CiPainReport[];
+  period?: 'week';
+  week_start?: string | null;
+};
 
 export type CiCommonIssue = {
   id: string;
@@ -37,27 +44,37 @@ export type CiCommonIssue = {
   segments: string[];
   responsibility: string | null;
   recurring: boolean;
-  runs: number;
-  prs: number;
+  runs: number | null;
+  prs: number | null;
   cause: string | null;
   repositories: {
     name: string;
     reportRepo: string | null;
-    runs: number;
-    prs: number;
+    runs: number | null;
+    prs: number | null;
     cards: { step: string | null; cause: string | null }[];
   }[];
 };
 
-export type CiCommonIssueSnapshot = { day: string; issues: CiCommonIssue[] };
+export type CiCommonIssueSnapshot = {
+  day: string;
+  week_end?: string;
+  issues: CiCommonIssue[];
+};
 
 export const fetchCiCommonIssues = async (
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  period?: 'week'
 ): Promise<{ snapshots: CiCommonIssueSnapshot[] }> => {
   const response = await compassApiFetch<{
     snapshots: CiCommonIssueSnapshot[];
-  }>('/ci-experience/ci-data/common-issues', { signal });
+    period?: 'week';
+  }>(
+    `/ci-experience/ci-data/common-issues${period ? `?period=${period}` : ''}`,
+    { signal }
+  );
   if (
+    (period && response.period !== period) ||
     !Array.isArray(response.snapshots) ||
     response.snapshots.some(
       (snapshot) =>
@@ -82,9 +99,11 @@ export type CiRepoComparisonFilters = {
   repo: string;
   team: string;
   keyword: string;
+  period?: 'week';
 };
 
 export type CiRepoComparisonResult = {
+  period?: 'week';
   items: {
     repo: string;
     slug: string;
@@ -111,6 +130,7 @@ export const fetchCiRepoComparison = async (
     { signal }
   );
   if (
+    (filters.period && response.period !== filters.period) ||
     !Array.isArray(response.items) ||
     !Array.isArray(response.options?.repos) ||
     !Array.isArray(response.options?.teams)

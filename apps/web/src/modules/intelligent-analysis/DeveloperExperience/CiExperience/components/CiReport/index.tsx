@@ -11,8 +11,8 @@ import { EmptyState } from '../shared';
 import CiReportOverview from './CiReportOverview';
 import CiJourneyPanorama from './CiJourneyPanorama';
 
-import { CiPainTrackingProvider } from '../PainTracking';
-import { uniqueProblems } from '../PainTracking/model';
+import { CiPainTrackingProvider, CiReadOnlyPainList } from '../PainTracking';
+import { type TrackingScope, uniqueProblems } from '../PainTracking/model';
 import type { CiReportContext } from '../../reportContext';
 import { CiRepositoryProvider } from '../../repository';
 import { CiRuleReviewProvider } from '../RuleReviews';
@@ -24,6 +24,8 @@ type CiReportProps = {
   repo: CiRepoKey;
   day: string;
   week?: CiReportWeek;
+  reportRevision?: string | null;
+  onTrackingChanged?: () => void;
   org?: string;
 };
 
@@ -34,14 +36,21 @@ const CiReport: React.FC<CiReportProps> = ({
   repo,
   day,
   week,
+  reportRevision,
+  onTrackingChanged,
   org,
 }) => {
-  const scope = {
-    org: data.org || org || '',
-    repo,
-    workflow: data.boards[day]?.tracking_workflow || data.workflow,
-    day,
-  };
+  const scope: TrackingScope | null =
+    week && reportRevision
+      ? {
+          org: data.org || org || 'cann',
+          repo,
+          workflow: data.workflow,
+          period: 'week',
+          week: week.week_start,
+          report_revision: reportRevision,
+        }
+      : null;
   const journeyBoard = journey.boards[day];
   const problems = uniqueProblems([
     ...(data.boards[day]?.problems ?? []),
@@ -72,11 +81,6 @@ const CiReport: React.FC<CiReportProps> = ({
 
   const report = (
     <div className="rounded-3xl border border-white/80 bg-white/90 p-6 shadow-[0_24px_70px_rgba(15,23,42,0.08)] md:p-4">
-      {week ? (
-        <h2 className="mb-4 text-base font-semibold text-slate-900">
-          周报 {week.week_start} 至 {week.week_end}
-        </h2>
-      ) : null}
       <CiReportOverview
         journey={journey}
         context={context}
@@ -100,10 +104,23 @@ const CiReport: React.FC<CiReportProps> = ({
 
   return (
     <CiRepositoryProvider value={data.repository_url}>
-      {week ? (
-        report
+      {!scope ? (
+        <div className="flex flex-col gap-4">
+          <CiReadOnlyPainList
+            problems={problems}
+            onProblemJump={handleProblemJump}
+            weekly={Boolean(week)}
+          >
+            {report}
+          </CiReadOnlyPainList>
+        </div>
       ) : (
-        <CiRuleReviewProvider key={`${repo}:${day}`} repo={repo} day={day}>
+        <CiRuleReviewProvider
+          key={JSON.stringify(scope)}
+          repo={repo}
+          day={day}
+          weekly
+        >
           <div className="flex flex-col gap-4">
             <CiPainTrackingProvider
               key={JSON.stringify(scope)}
@@ -111,6 +128,7 @@ const CiReport: React.FC<CiReportProps> = ({
               repo={repo}
               problems={problems}
               onProblemJump={handleProblemJump}
+              onTrackingChanged={onTrackingChanged}
             >
               {report}
             </CiPainTrackingProvider>

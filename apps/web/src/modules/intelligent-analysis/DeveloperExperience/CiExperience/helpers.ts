@@ -25,8 +25,10 @@ export const CI_STAGE_ORDER = [
   '单元测试',
   '系统测试',
   '真机验证',
+  '测试验证',
   '结果反馈',
   '修复重试',
+  '反馈与修复',
 ];
 
 export const getProblemRecommendations = (problem: CiProblem) => {

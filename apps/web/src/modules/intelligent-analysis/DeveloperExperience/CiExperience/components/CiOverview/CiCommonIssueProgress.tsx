@@ -8,7 +8,7 @@ import CiCommonIssueList from './CiCommonIssueList';
 import CiOverviewFilter from './CiOverviewFilter';
 import { OverviewSectionPlaceholder } from '../../../../UserJourney/OverviewDashboard/OverviewLoadingState';
 
-type Observation = { day: string; issue: CiCommonIssue };
+type Observation = { day: string; dateLabel: string; issue: CiCommonIssue };
 type IssueRepository = CiCommonIssue['repositories'][number];
 
 const IssueEvidence: React.FC<{ cards: IssueRepository['cards'] }> = ({
@@ -48,14 +48,18 @@ const IssueEvidence: React.FC<{ cards: IssueRepository['cards'] }> = ({
 
 const groupCommonIssues = (snapshots: CiCommonIssueSnapshot[]) => {
   const groups = new Map<string, Observation[]>();
-  for (const { day, issues } of snapshots) {
+  for (const { day, week_end, issues } of snapshots) {
     for (const issue of issues) {
       // 导出数据在组标识末尾追加观测日，同组跨日沿用前缀。
       const suffix = `:${day}`;
       const key = issue.id.endsWith(suffix)
         ? issue.id.slice(0, -suffix.length)
         : issue.id;
-      const observation = { day, issue };
+      const observation = {
+        day,
+        dateLabel: week_end ? `${day} 至 ${week_end}` : day,
+        issue,
+      };
       const existing = groups.get(key);
       if (existing) existing.push(observation);
       else groups.set(key, [observation]);
@@ -80,7 +84,7 @@ const groupCommonIssues = (snapshots: CiCommonIssueSnapshot[]) => {
     (a, b) =>
       a.priority.localeCompare(b.priority) ||
       b.repositories.size - a.repositories.size ||
-      b.latest.runs - a.latest.runs
+      (b.latest.runs ?? 0) - (a.latest.runs ?? 0)
   );
 };
 
@@ -91,7 +95,16 @@ const CiCommonIssueProgress: React.FC<{
   error: boolean;
   onRetry: () => void;
   legacyContent?: React.ReactNode;
-}> = ({ snapshots, reportHref, loading, error, onRetry, legacyContent }) => {
+  weekly?: boolean;
+}> = ({
+  snapshots,
+  reportHref,
+  loading,
+  error,
+  onRetry,
+  legacyContent,
+  weekly,
+}) => {
   const groups = React.useMemo(() => groupCommonIssues(snapshots), [snapshots]);
   const [detail, setDetail] = React.useState<{
     groupKey: string;
@@ -103,6 +116,7 @@ const CiCommonIssueProgress: React.FC<{
     detailGroup?.observations[0];
   const issue = observation?.issue;
   const title = detailGroup?.latest.name;
+  const dateLabel = weekly ? '观测周' : '观测日期';
   const extraSegments = issue?.segments.filter(
     (segment) => !title?.includes(segment)
   );
@@ -168,7 +182,9 @@ const CiCommonIssueProgress: React.FC<{
                 </div>
                 <p className="flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-1 break-words text-xs leading-5 text-[var(--overview-slate)] lg:justify-start">
                   <span>涉及 {repositories.size} 仓</span>
-                  <span>出现 {observations.length} 天</span>
+                  <span>
+                    出现 {observations.length} {weekly ? '周' : '天'}
+                  </span>
                 </p>
               </li>
             )}
@@ -210,21 +226,23 @@ const CiCommonIssueProgress: React.FC<{
               </div>
               {detailGroup.observations.length > 1 ? (
                 <CiOverviewFilter
-                  label="观测日期"
-                  aria-label="观测日期"
-                  className="w-36"
+                  label={dateLabel}
+                  aria-label={dateLabel}
+                  className={weekly ? 'w-64' : 'w-36'}
                   value={observation.day}
-                  options={detailGroup.observations.map(({ day }) => ({
-                    value: day,
-                    label: day,
-                  }))}
+                  options={detailGroup.observations.map(
+                    ({ day, dateLabel }) => ({
+                      value: day,
+                      label: dateLabel,
+                    })
+                  )}
                   onChange={(day) =>
                     setDetail({ groupKey: detailGroup.key, day })
                   }
                 />
               ) : (
                 <span className="text-[var(--overview-slate)]">
-                  观测日期 {observation.day}
+                  {dateLabel} {observation.dateLabel}
                 </span>
               )}
             </div>
@@ -255,12 +273,14 @@ const CiCommonIssueProgress: React.FC<{
                   {
                     title: '执行次数',
                     dataIndex: 'runs',
+                    render: (value: number | null) => value ?? '—',
                     width: 80,
                     align: 'right',
                   },
                   {
                     title: 'PR 数',
                     dataIndex: 'prs',
+                    render: (value: number | null) => value ?? '—',
                     width: 64,
                     align: 'right',
                   },
@@ -295,10 +315,10 @@ const CiCommonIssueProgress: React.FC<{
                       观测汇总 · {issue.repositories.length} 仓
                     </Table.Summary.Cell>
                     <Table.Summary.Cell index={1} align="right">
-                      {issue.runs}
+                      {issue.runs ?? '—'}
                     </Table.Summary.Cell>
                     <Table.Summary.Cell index={2} align="right">
-                      {issue.prs}
+                      {issue.prs ?? '—'}
                     </Table.Summary.Cell>
                     <Table.Summary.Cell index={3} colSpan={2} />
                   </Table.Summary.Row>

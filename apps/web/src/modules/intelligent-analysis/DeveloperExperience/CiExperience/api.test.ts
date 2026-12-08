@@ -62,7 +62,7 @@ it('rejects missing or mismatched journey data', () => {
   expect(() => validateCiDataset(mismatched)).toThrow('不完整或不一致');
 });
 
-it('reads the 19-repository catalog and validates all overview datasets', async () => {
+it('reads the catalog and validates each repository against its own latest week', async () => {
   request.mockResolvedValueOnce({
     catalog: [
       { repo: 'opsmath', name: 'ops-math' },
@@ -73,32 +73,52 @@ it('reads the 19-repository catalog and validates all overview datasets', async 
     'opsmath',
     'ge',
   ]);
-  const data = fixture();
-  request.mockResolvedValueOnce({
-    catalog: [{ repo: 'runtime' }],
-    datasets: { runtime: data.dataset },
-    journeys: { runtime: data.journey },
-  });
+  const data = fixture('2026-11-02');
+  const older = fixture('2026-10-26');
+  const payload = {
+    period: 'week',
+    catalog: [
+      { repo: 'runtime', week_start: '2026-11-02', week_end: '2026-11-08' },
+      { repo: 'ge', week_start: '2026-10-26', week_end: '2026-11-01' },
+    ],
+    datasets: { runtime: data.dataset, ge: older.dataset },
+    journeys: { runtime: data.journey, ge: older.journey },
+  };
+  request.mockResolvedValueOnce(payload);
   const all = await fetchCiDatasets();
   expect(all.datasets.runtime).toBe(data.dataset);
+  expect(all.datasets.ge).toBe(older.dataset);
   expect(request).toHaveBeenLastCalledWith(
-    '/ci-experience/ci-data/overview?include_pains=true',
+    '/ci-experience/ci-data/overview?include_pains=true&period=week',
     {
       signal: undefined,
     }
   );
+  const catalog = payload.catalog.map((entry) => ({
+    ...entry,
+    week_start: '2026-11-02',
+  }));
+  request.mockResolvedValueOnce({ ...payload, catalog });
+  await expect(fetchCiDatasets()).rejects.toThrow(
+    'CI 仓库 ge 缺少总览评分数据'
+  );
 });
 
-it('accepts latest-day stages and rejects a malformed stage projection', async () => {
-  const data = fixture();
+it('accepts weekly stages and rejects a malformed stage projection', async () => {
+  const data = fixture('2026-11-02');
   const payload = {
-    catalog: [{ repo: 'runtime' }],
+    period: 'week',
+    week_start: '2026-11-02',
+    week_end: '2026-11-08',
+    catalog: [
+      { repo: 'runtime', week_start: '2026-11-02', week_end: '2026-11-08' },
+    ],
     datasets: { runtime: data.dataset },
     journeys: {
       runtime: {
         ...data.journey,
         boards: {
-          '2026-11-03': {
+          '2026-11-02': {
             scores: { total: 80 },
             stages: [{ seg: '编译', segscore: 0 }],
           },
@@ -108,14 +128,14 @@ it('accepts latest-day stages and rejects a malformed stage projection', async (
   };
   request.mockResolvedValueOnce(payload);
   expect(
-    (await fetchCiDatasets()).journeys.runtime.boards['2026-11-03'].stages
+    (await fetchCiDatasets()).journeys.runtime.boards['2026-11-02'].stages
   ).toEqual([{ seg: '编译', segscore: 0 }]);
   request.mockResolvedValueOnce({
     ...payload,
     journeys: {
       runtime: {
         ...payload.journeys.runtime,
-        boards: { '2026-11-03': { stages: {} } },
+        boards: { '2026-11-02': { stages: {} } },
       },
     },
   });

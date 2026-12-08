@@ -9,6 +9,7 @@ import {
   ScoreSparkline,
 } from '../../../../UserJourney/OverviewDashboard/CloseRateTrendChart';
 import { useCiRepoComparisonQuery } from '../../queries';
+import type { CiReportWeek } from '../../api';
 import React from 'react';
 import Link from 'next/link';
 import { buildCiRepoManagementHref } from '../../../routes';
@@ -26,6 +27,7 @@ import type { CiReportHref } from './CiIssueTable';
 import {
   CI_OVERVIEW_STATUS_META,
   REPAIR_RATE_NOTE,
+  WEEKLY_REPAIR_RATE_NOTE,
 } from './statusPresentation';
 import { IssueProgressBar } from '../../../../UserJourney/OverviewDashboard/ProgressComponents';
 
@@ -103,6 +105,7 @@ type Props = {
   issues: CiTopIssue[];
   trackingReady: boolean;
   reportHref: CiReportHref;
+  reportWeeks?: Record<string, CiReportWeek>;
 };
 
 const CiRepoProgressSection: React.FC<Props> = ({
@@ -111,6 +114,7 @@ const CiRepoProgressSection: React.FC<Props> = ({
   issues,
   trackingReady,
   reportHref,
+  reportWeeks,
 }) => {
   const [view, setView] = React.useState<'team' | 'repo'>('team');
   const [filters, setFilters] = React.useState({
@@ -119,7 +123,11 @@ const CiRepoProgressSection: React.FC<Props> = ({
     keyword: '',
   });
   const keyword = useDebounce(filters.keyword.trim(), { wait: 250 });
-  const repoQuery = useCiRepoComparisonQuery({ ...filters, keyword });
+  const repoQuery = useCiRepoComparisonQuery({
+    ...filters,
+    keyword,
+    ...(reportWeeks ? { period: 'week' } : {}),
+  });
   const keywordPending = keyword !== filters.keyword.trim();
   const filtering = repoQuery.isFetching || keywordPending;
   const setFilter = (key: keyof typeof filters, value: string) =>
@@ -223,28 +231,31 @@ const CiRepoProgressSection: React.FC<Props> = ({
       </div>
     );
   };
-  const rateCell = (values: CiTopIssue[]) =>
-    trackingReady ? (
-      <Tooltip title={REPAIR_RATE_NOTE}>
+  const rateCell = (values: CiTopIssue[]) => {
+    const counts = countPainProgress(values);
+    return trackingReady && (!reportWeeks || counts.effective) ? (
+      <Tooltip title={reportWeeks ? WEEKLY_REPAIR_RATE_NOTE : REPAIR_RATE_NOTE}>
         <span className="tabular-nums text-slate-700">
-          {countPainProgress(values).rate.toFixed(0)}%
+          {counts.rate.toFixed(0)}%
         </span>
       </Tooltip>
     ) : (
       EMPTY_CELL
     );
-  const reportCell = (repo?: RepoRow) =>
-    repo?.latestDay ? (
+  };
+  const reportCell = (repo?: RepoRow) => {
+    if (!repo?.latestDay) return EMPTY_CELL;
+    const week = reportWeeks?.[repo.repo];
+    return (
       <Link
         href={reportHref(repo.repo, repo.latestDay)}
         onClick={(event) => event.stopPropagation()}
         className="overview-table-link"
       >
-        {repo.latestDay}
+        {week ? `${week.week_start} 至 ${week.week_end}` : repo.latestDay}
       </Link>
-    ) : (
-      EMPTY_CELL
     );
+  };
   const indexColumn = {
     title: '序号',
     width: TEAM_COLUMN_WIDTHS[0],

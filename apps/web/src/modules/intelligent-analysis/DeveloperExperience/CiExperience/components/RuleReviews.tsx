@@ -25,11 +25,15 @@ export const sameReviewProblem = (row: CiRunRuleReview, problem: CiProblem) =>
 export const CiRuleReviewProvider: React.FC<{
   repo: string;
   day: string;
+  weekly?: boolean;
   children: React.ReactNode;
-}> = ({ repo, day, children }) => {
+}> = ({ repo, day, weekly, children }) => {
   const query = useQuery({
-    queryKey: ['ci-run-rule-reviews', repo, day],
-    queryFn: ({ signal }) => fetchRunRuleReviews(repo, day, signal),
+    queryKey: ['ci-run-rule-reviews', repo, weekly ? 'week' : 'day', day],
+    queryFn: ({ signal }) =>
+      weekly
+        ? fetchRunRuleReviews(repo, day, signal, true)
+        : fetchRunRuleReviews(repo, day, signal),
     staleTime: 0,
     retry: 1,
   });

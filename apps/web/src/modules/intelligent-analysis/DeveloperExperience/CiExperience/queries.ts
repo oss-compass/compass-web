@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fetchCiCatalog,
   fetchCiDataset,
@@ -43,7 +43,7 @@ export const useCiDatasetsQuery = (
 ) =>
   useQuery({
     ...queryOptions,
-    queryKey: ['ci-data', 'overview', 'page-v2'],
+    queryKey: ['ci-data', 'overview', 'page-week'],
     queryFn: ({ signal }) => fetchCiDatasets(signal),
     staleTime: reuseFreshData ? 15_000 : 0,
     refetchOnMount: reuseFreshData ? true : 'always',
@@ -70,11 +70,11 @@ export const useCiPainTrendsQuery = (commonOnly = false, enabled = true) =>
     enabled,
   });
 
-export const useCiCommonIssuesQuery = (enabled: boolean) =>
+export const useCiCommonIssuesQuery = (enabled: boolean, period?: 'week') =>
   useQuery({
     ...queryOptions,
-    queryKey: ['ci-data', 'common-issues'],
-    queryFn: ({ signal }) => fetchCiCommonIssues(signal),
+    queryKey: ['ci-data', 'common-issues', period],
+    queryFn: ({ signal }) => fetchCiCommonIssues(signal, period),
     enabled,
   });
 
@@ -91,10 +91,23 @@ export const useCiReportPageQuery = (
   repo: string | undefined,
   period: string | undefined,
   enabled = true
-) =>
-  useQuery({
+) => {
+  const client = useQueryClient();
+  const key = ['ci-data', 'report-page', repo, period];
+  const query = useQuery({
     ...queryOptions,
-    queryKey: ['ci-data', 'report-page', repo, period],
+    queryKey: key,
     queryFn: ({ signal }) => fetchCiReportPage(repo, period, signal),
     enabled,
   });
+  return {
+    ...query,
+    refreshAfterTracking: () => {
+      void client.invalidateQueries({
+        queryKey: ['ci-data', 'report-page', repo],
+      });
+      void client.invalidateQueries({ queryKey: ['ci-data', 'overview'] });
+      void client.invalidateQueries({ queryKey: ['ci-data', 'common-issues'] });
+    },
+  };
+};

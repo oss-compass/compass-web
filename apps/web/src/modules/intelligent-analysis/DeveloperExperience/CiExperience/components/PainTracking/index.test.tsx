@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   CiPainTrackingButton,
   CiPainTrackingProvider,
+  CiReadOnlyPainList,
   findStepTime,
   useCiPainListNavigation,
 } from './index';
@@ -22,6 +23,7 @@ import type { TrackingRecord } from './model';
 import type { CiProblem } from '../../types';
 import { fetchRunRuleReviews, savePainRunReview } from '../../ruleReviews';
 import { CiRuleReviewProvider } from '../RuleReviews';
+import CiReport from '../CiReport';
 import { formatTrackingTime } from '../../../IssueContribution/components/PainTrackingModal/utils';
 
 jest.mock('react-markdown', () => ({
@@ -825,9 +827,17 @@ it('jumps to the pain list filtered by the selected priority', async () => {
     expect(screen.getByRole('button', { name: /待确认/ })).toBeEnabled()
   );
   expect(list).not.toHaveTextContent('另一个维度的痛点');
-  fireEvent.mouseDown(screen.getByRole('combobox'));
-  fireEvent.click(await screen.findByText('已修复（0）'));
+  const statusHeader = within(list).getByRole('columnheader', {
+    name: /处理状态/,
+  });
+  fireEvent.click(
+    within(statusHeader).getByRole('button', { name: '筛选处理状态' })
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: '已修复（0）' }));
   expect(list).not.toHaveTextContent(problem.title);
+  expect(
+    within(list).getByRole('button', { name: '筛选处理状态' })
+  ).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: '查看 P1 痛点' }));
   expect(list).not.toHaveTextContent(problem.title);
   expect(list).toHaveTextContent('另一个维度的痛点');
@@ -840,4 +850,169 @@ it('jumps to the pain list filtered by the selected priority', async () => {
   fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
   expect(list).toHaveTextContent(problem.title);
   expect(list).toHaveTextContent('另一个维度的痛点');
+});
+
+it('shows the weekly report pains and locates their details without using daily tracking', async () => {
+  const day = '2026-11-30';
+  const otherProblem: CiProblem = {
+    ...problem,
+    kb: '周报另一痛点',
+    title: '重试次数偏高',
+    pri: 'P1',
+  };
+  render(
+    <CiReport
+      repo="runtime"
+      day={day}
+      week={{ week_start: day, week_end: '2026-12-06' }}
+      data={{
+        name: 'runtime',
+        workflow: scope.workflow,
+        days: [day],
+        boards: {},
+      }}
+      journey={{
+        projectName: 'runtime',
+        workflow: scope.workflow,
+        days: [day],
+        boards: {
+          [day]: {
+            day,
+            date: day,
+            note: '',
+            scores: null,
+            stages: [],
+            unsegProblems: [problem, otherProblem],
+          },
+        },
+      }}
+    />
+  );
+  const list = screen.getByRole('region', { name: '痛点问题' });
+  list.scrollIntoView = jest.fn();
+  const findRow = (title: string) =>
+    within(list).queryByRole('row', { name: new RegExp(title) });
+  expect(findRow(problem.title)).toBeInTheDocument();
+  expect(findRow(otherProblem.title)).toBeInTheDocument();
+  expect(within(list).queryByText('处理状态')).not.toBeInTheDocument();
+  expect(within(list).queryByText('刷新状态')).not.toBeInTheDocument();
+
+  const priorityHeader = within(list).getByRole('columnheader', {
+    name: /优先级/,
+  });
+  fireEvent.click(
+    within(priorityHeader).getByRole('button', { name: '筛选优先级' })
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: /P0/ }));
+  expect(findRow(problem.title)).toBeInTheDocument();
+  expect(findRow(otherProblem.title)).not.toBeInTheDocument();
+
+  const summary = screen.getByRole('group', { name: '痛点总数' });
+  fireEvent.click(within(summary).getByRole('button', { name: /P1/ }));
+  expect(list.scrollIntoView).toHaveBeenCalled();
+  expect(findRow(problem.title)).not.toBeInTheDocument();
+  expect(findRow(otherProblem.title)).toBeInTheDocument();
+  fireEvent.click(within(list).getByRole('button', { name: '重置筛选' }));
+  expect(findRow(problem.title)).toBeInTheDocument();
+
+  const detailsToggle = screen.getByRole('button', {
+    name: /跨段\/未映射.*任务总结与痛点/,
+  });
+  fireEvent.click(detailsToggle);
+  expect(detailsToggle).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(
+    within(list).getByRole('button', { name: new RegExp(otherProblem.title) })
+  );
+  expect(detailsToggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(mockedFetch).not.toHaveBeenCalled();
+  expect(mockedSave).not.toHaveBeenCalled();
+  expect(fetchRunRuleReviews).not.toHaveBeenCalled();
+});
+
+it('keeps the weekly table visible when there are no pains', () => {
+  render(
+    <CiReadOnlyPainList weekly problems={[]} onProblemJump={jest.fn()}>
+      <span>周报正文</span>
+    </CiReadOnlyPainList>
+  );
+  const list = screen.getByRole('region', { name: '痛点问题' });
+  expect(within(list).getByText('本周暂无问题')).toBeInTheDocument();
+});
+
+it('enables tracking for a published historical week and keeps the same day read-only', async () => {
+  const day = '2026-11-02';
+  const report = {
+    repo: 'runtime',
+    day,
+    data: {
+      name: 'runtime',
+      workflow: scope.workflow,
+      days: [day],
+      boards: {},
+    },
+    journey: {
+      projectName: 'runtime',
+      workflow: scope.workflow,
+      days: [day],
+      boards: {
+        [day]: {
+          day,
+          date: day,
+          note: '',
+          scores: null,
+          stages: [],
+          unsegProblems: [problem],
+        },
+      },
+    },
+  };
+  (fetchRunRuleReviews as jest.Mock).mockResolvedValue({ items: [] });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CiReport {...report} />
+    </QueryClientProvider>
+  );
+  const list = () => within(screen.getByRole('region', { name: '痛点问题' }));
+  expect(list().getByText(problem.title)).toBeVisible();
+  expect(list().queryByText('处理状态')).not.toBeInTheDocument();
+  expect(mockedFetch).not.toHaveBeenCalled();
+  expect(fetchRunRuleReviews).not.toHaveBeenCalled();
+
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <CiReport
+        {...report}
+        reportRevision="weekly-rev"
+        week={{ week_start: day, week_end: '2026-11-08' }}
+      />
+    </QueryClientProvider>
+  );
+  await waitFor(() =>
+    expect(list().getByRole('button', { name: /待确认/ })).toBeEnabled()
+  );
+  expect(mockedFetch).toHaveBeenCalledWith(
+    {
+      org: 'cann',
+      repo: 'runtime',
+      workflow: scope.workflow,
+      period: 'week',
+      week: day,
+      report_revision: 'weekly-rev',
+    },
+    expect.any(AbortSignal)
+  );
+  expect(fetchRunRuleReviews).toHaveBeenCalledWith(
+    'runtime',
+    day,
+    expect.anything(),
+    true
+  );
+  fireEvent.click(list().getByRole('button', { name: /待确认/ }));
+  expect(screen.getByRole('dialog', { name: '痛点管理' })).toBeInTheDocument();
+  view.unmount();
+  client.clear();
 });

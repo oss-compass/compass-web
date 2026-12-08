@@ -266,8 +266,14 @@ export const computeCommunityOverview = (
     },
     {
       label: '闭环率',
-      value: trackingReady ? String(+progress.rate.toFixed(1)) : '—',
-      unit: trackingReady ? '%' : '',
+      value:
+        trackingReady && (pain?.period !== 'week' || progress.effective)
+          ? String(+progress.rate.toFixed(1))
+          : '—',
+      unit:
+        trackingReady && (pain?.period !== 'week' || progress.effective)
+          ? '%'
+          : '',
     },
     {
       label: '达成 90 分以上仓数',

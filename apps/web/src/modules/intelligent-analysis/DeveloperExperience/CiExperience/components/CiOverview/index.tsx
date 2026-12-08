@@ -6,7 +6,11 @@ import ExperienceScoreRuleQASection from '../../../../UserJourney/OverviewDashbo
 import { useRouter } from 'next/router';
 import { Alert, Button, Skeleton, Tooltip, Typography } from 'antd';
 import type { CiRepoKey } from '../../types';
-import type { CiOverviewDataset, CiOverviewJourney } from '../../api';
+import type {
+  CiOverviewDataset,
+  CiOverviewJourney,
+  CiReportWeek,
+} from '../../api';
 import type { CiPainOverview } from '../../overviewApi';
 import { EmptyState } from '../shared';
 import {
@@ -19,7 +23,10 @@ import {
   type CiTrendItem,
 } from './communityMetrics';
 import CiScoreInsights from './CiScoreInsights';
-import { REPAIR_RATE_NOTE } from './statusPresentation';
+import {
+  REPAIR_RATE_NOTE,
+  WEEKLY_REPAIR_RATE_NOTE,
+} from './statusPresentation';
 import { CiScoreRulePanel, CiScoreRuleTrigger } from '../CiScoreRules';
 import { CI_SCORING_VERSION } from '../../scoreVersion';
 
@@ -37,6 +44,7 @@ const CiFrequentPainSection = dynamic(() => import('./CiFrequentPainSection'), {
 type CiOverviewProps = {
   data: Record<CiRepoKey, CiOverviewDataset>;
   journeys: Partial<Record<CiRepoKey, CiOverviewJourney>>;
+  reportWeeks?: Record<CiRepoKey, CiReportWeek>;
   painData?: CiPainOverview;
   painLoading?: boolean;
   painError?: boolean;
@@ -47,6 +55,7 @@ type CiOverviewProps = {
 const CiOverview: React.FC<CiOverviewProps> = ({
   data,
   journeys,
+  reportWeeks,
   painData,
   painLoading,
   painError,
@@ -54,6 +63,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
   headerAction,
 }) => {
   const router = useRouter();
+  const weekly = reportWeeks !== undefined;
   const captureMode = ['1', 'true'].includes(
     String(router.query.captureMode ?? '')
   );
@@ -79,9 +89,9 @@ const CiOverview: React.FC<CiOverviewProps> = ({
   const reportHref = React.useCallback(
     (repo: string, day?: string) =>
       `/intelligent-analysis${orgSeg}/experience/ci-experience?${new URLSearchParams(
-        { repo, ...(day ? { day } : {}) }
+        { repo, ...(day ? { [weekly ? 'week' : 'day']: day } : {}) }
       )}`,
-    [orgSeg]
+    [orgSeg, weekly]
   );
   return (
     <div className="ci-community-overview space-y-4">
@@ -97,7 +107,9 @@ const CiOverview: React.FC<CiOverviewProps> = ({
       </div>
       {!m.hasData ? (
         <div className="section-card">
-          <EmptyState>暂无 CI 总览数据</EmptyState>
+          <EmptyState>
+            {weekly ? '暂无已发布周报' : '暂无 CI 总览数据'}
+          </EmptyState>
         </div>
       ) : (
         <>
@@ -107,34 +119,42 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                 <div className="bm-label inline-flex items-center justify-center gap-1">
                   <Tooltip
                     title={
-                      kpi.label === '闭环率' ? REPAIR_RATE_NOTE : undefined
+                      kpi.label === '闭环率'
+                        ? weekly
+                          ? WEEKLY_REPAIR_RATE_NOTE
+                          : REPAIR_RATE_NOTE
+                        : undefined
                     }
                   >
                     <span>{kpi.label}</span>
                   </Tooltip>
-                  {kpi.label === '综合体验评分' ? <CiScoreRuleTrigger /> : null}
+                  {kpi.label === '综合体验评分' ? (
+                    <CiScoreRuleTrigger weekly={weekly} />
+                  ) : null}
                 </div>
                 <div className="bm-value">
                   <span className="bm-value-main">{kpi.value}</span>
                   {kpi.unit && (
                     <span className="bm-value-suffix">{kpi.unit}</span>
                   )}
-                  {kpi.trend && hasSparklineTrend(kpi.trend.values) && (
-                    <button
-                      type="button"
-                      className="bm-trend-sparkline"
-                      aria-label={`查看${kpi.label}趋势`}
-                      onClick={() => setTrendModal(kpi.trend ?? null)}
-                    >
-                      <CloseRateSparkline
-                        values={kpi.trend.values}
-                        width={52}
-                        height={26}
-                        minValue={0}
-                        maxValue={100}
-                      />
-                    </button>
-                  )}
+                  {!weekly &&
+                    kpi.trend &&
+                    hasSparklineTrend(kpi.trend.values) && (
+                      <button
+                        type="button"
+                        className="bm-trend-sparkline"
+                        aria-label={`查看${kpi.label}趋势`}
+                        onClick={() => setTrendModal(kpi.trend ?? null)}
+                      >
+                        <CloseRateSparkline
+                          values={kpi.trend.values}
+                          width={52}
+                          height={26}
+                          minValue={0}
+                          maxValue={100}
+                        />
+                      </button>
+                    )}
                 </div>
               </div>
             ))}
@@ -152,7 +172,11 @@ const CiOverview: React.FC<CiOverviewProps> = ({
           >
             {trackingReady ? (
               <>
-                <CiPainProgress issues={m.topIssues} reportHref={reportHref} />
+                <CiPainProgress
+                  issues={m.topIssues}
+                  reportHref={reportHref}
+                  weekly={weekly}
+                />
                 <DeferredReportSection
                   className="min-w-0 space-y-4"
                   anchorId="ci-overview-frequent-pains"
@@ -160,7 +184,13 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                   placeholder={<OverviewSectionPlaceholder />}
                 >
                   <CiFrequentPainSection
-                    issues={m.topIssues}
+                    issues={
+                      weekly
+                        ? m.topIssues.filter(
+                            (issue) => issue.detected !== false
+                          )
+                        : m.topIssues
+                    }
                     reportHref={reportHref}
                   />
                 </DeferredReportSection>
@@ -180,7 +210,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                 message="痛点处理状态暂不可用"
                 description={
                   painData && !painError
-                    ? '报告日期已变化，请刷新以保持评分与痛点同源。'
+                    ? '报告周期已变化，请刷新以保持评分与痛点同源。'
                     : undefined
                 }
                 action={
@@ -201,25 +231,33 @@ const CiOverview: React.FC<CiOverviewProps> = ({
           )}
         </>
       )}
-      <DeferredReportSection
-        className="min-w-0 space-y-4"
-        anchorId="ci-overview-repositories"
-        eager={eagerSections}
-        placeholder={<OverviewSectionPlaceholder minHeight={640} />}
-      >
-        <CiRepoProgressSection
-          org={
-            typeof router.query.org === 'string' ? router.query.org : undefined
-          }
-          repos={m.repos}
-          issues={trackingReady ? m.topIssues : []}
-          trackingReady={trackingReady}
-          reportHref={reportHref}
-        />
-      </DeferredReportSection>
+      {(!weekly || m.hasData) && (
+        <DeferredReportSection
+          className="min-w-0 space-y-4"
+          anchorId="ci-overview-repositories"
+          eager={eagerSections}
+          placeholder={<OverviewSectionPlaceholder minHeight={640} />}
+        >
+          <CiRepoProgressSection
+            org={
+              typeof router.query.org === 'string'
+                ? router.query.org
+                : undefined
+            }
+            repos={m.repos}
+            issues={trackingReady ? m.topIssues : []}
+            trackingReady={trackingReady}
+            reportHref={reportHref}
+            reportWeeks={reportWeeks}
+          />
+        </DeferredReportSection>
+      )}
       {!captureMode && (
         <ExperienceScoreRuleQASection>
-          <CiScoreRulePanel version={m.scoringVersion || CI_SCORING_VERSION} />
+          <CiScoreRulePanel
+            weekly={weekly}
+            version={m.scoringVersion || CI_SCORING_VERSION}
+          />
         </ExperienceScoreRuleQASection>
       )}
       <style jsx global>{`

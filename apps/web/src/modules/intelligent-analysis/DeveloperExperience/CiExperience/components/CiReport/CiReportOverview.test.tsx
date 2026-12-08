@@ -299,6 +299,7 @@ it('opens the shared current scoring rules for a historical report', () => {
   const dialog = screen.getByRole('dialog', { name: '综合体验评分规则' });
   expect(within(dialog).getByText('CI 综合体验评分 v1')).toBeInTheDocument();
   expect(within(dialog).getByText('95–100')).toBeInTheDocument();
+  expect(within(dialog).getByText('阶段失败率')).toBeInTheDocument();
   expect(
     within(dialog).getByText(
       '本阶段全车道失败 Run 数 ÷ 触达本阶段的 Run 数 × 100%'

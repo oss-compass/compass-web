@@ -1,6 +1,8 @@
 import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
+import { getSeverityLabel } from '../../../../UserJourney/OverviewDashboard/utils';
 import {
   DownOutlined,
+  FilterFilled,
   HistoryOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
@@ -19,9 +21,8 @@ import toast from 'react-hot-toast';
 import {
   Alert,
   Button,
+  Dropdown,
   Modal,
-  Select,
-  Space,
   Steps,
   Table,
   Tag,
@@ -54,11 +55,13 @@ type TrackingContextValue = {
   ready: boolean;
   loading: boolean;
   open: (problem: CiProblem) => void;
-  showProblems: (priority: CiPri) => void;
 };
 const TrackingContext = createContext<TrackingContextValue | null>(null);
+const PainListNavigationContext = createContext<
+  ((priority: CiPri) => void) | null
+>(null);
 export const useCiPainListNavigation = () =>
-  useContext(TrackingContext)?.showProblems;
+  useContext(PainListNavigationContext);
 
 const getResponsibleParty = (problem: CiProblem, record?: TrackingRecord) =>
   record?.responsibleParty || problem.responsible_party?.trim() || '—';
@@ -242,6 +245,306 @@ const PainInformation: React.FC<{
   );
 };
 
+type PainColumnFilter<Value extends string> = {
+  value: Value | null;
+  options: { value: Value; label: string }[];
+  onChange: (value: Value | null) => void;
+  allLabel?: string;
+};
+
+const painPriorities: CiPri[] = ['P0', 'P1', 'P2'];
+const priorityOptions = painPriorities.map((value) => ({
+  value,
+  label: getSeverityLabel(value),
+}));
+
+const PainFilterHeader = <Value extends string>({
+  title,
+  filter: { value, options, onChange, allLabel = '全部' },
+}: {
+  title: string;
+  filter: PainColumnFilter<Value>;
+}) => (
+  <span className="inline-flex items-center gap-1">
+    {title}
+    <Dropdown
+      trigger={['click']}
+      menu={{
+        selectable: true,
+        selectedKeys: [value ?? 'all'],
+        items: [
+          { key: 'all', label: allLabel },
+          ...options.map((option) => ({
+            key: option.value,
+            label: option.label,
+          })),
+        ],
+        onClick: ({ key, domEvent }) => {
+          domEvent.stopPropagation();
+          onChange(
+            options.find((option) => option.value === key)?.value ?? null
+          );
+        },
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`筛选${title}`}
+        aria-haspopup="menu"
+        aria-pressed={value !== null}
+        title={`筛选${title}`}
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200 hover:text-slate-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-600"
+      >
+        <FilterFilled className="text-xs" />
+      </button>
+    </Dropdown>
+  </span>
+);
+
+const CiPainProblemsTable: React.FC<{
+  problems: CiProblem[];
+  emptyText: string;
+  onProblemOpen: (problem: CiProblem) => void;
+  onProblemJump?: (problem: CiProblem) => void;
+  priorityFilter: Omit<PainColumnFilter<CiPri>, 'options'>;
+  statusFilter?: PainColumnFilter<TrackingStatus>;
+  loading?: boolean;
+}> = ({
+  problems,
+  emptyText,
+  onProblemOpen,
+  onProblemJump,
+  priorityFilter,
+  statusFilter,
+  loading,
+}) => {
+  const responsibleParty = useCiResponsibleParty();
+  return (
+    <Table<CiProblem>
+      rowKey={trackingProblemKey}
+      loading={loading}
+      size="middle"
+      tableLayout="fixed"
+      scroll={{ x: statusFilter ? 1300 : 1090 }}
+      pagination={{
+        pageSize: 10,
+        hideOnSinglePage: true,
+        showSizeChanger: false,
+      }}
+      dataSource={problems}
+      locale={{ emptyText }}
+      columns={[
+        {
+          title: (
+            <PainFilterHeader
+              title="优先级"
+              filter={{ ...priorityFilter, options: priorityOptions }}
+            />
+          ),
+          dataIndex: 'pri',
+          width: 120,
+          sorter: (a, b) => a.pri.localeCompare(b.pri),
+          render: (value: string) => <SeverityBadge severity={value} />,
+        },
+        {
+          title: '问题',
+          dataIndex: 'title',
+          render: (description: string, problem) => (
+            <button
+              type="button"
+              onClick={() => onProblemOpen(problem)}
+              className="block w-full rounded text-left text-sm leading-6 text-slate-800 hover:text-blue-600 focus-visible:outline-blue-600"
+            >
+              <span className="line-clamp-2 break-words font-medium">
+                {description}
+              </span>
+              <span
+                className="mt-1 block truncate text-xs leading-5 text-slate-500"
+                title={problem.kb}
+              >
+                {problem.kb}
+              </span>
+            </button>
+          ),
+        },
+        {
+          title: '建议',
+          key: 'advice',
+          width: 360,
+          render: (_, problem) => {
+            const advice = getProblemRecommendations(problem).map(
+              ({ action }) => action.trim()
+            );
+            return advice.length ? (
+              <Tooltip
+                title={
+                  <ol className="list-decimal space-y-1 pl-5">
+                    {advice.map((action, index) => (
+                      <li
+                        key={index}
+                        className="whitespace-pre-wrap break-words"
+                      >
+                        {action}
+                      </li>
+                    ))}
+                  </ol>
+                }
+                styles={{
+                  root: { maxWidth: 'min(520px, calc(100vw - 32px))' },
+                }}
+                trigger={['hover', 'focus']}
+              >
+                <span
+                  tabIndex={0}
+                  className="block text-sm leading-5 text-slate-600"
+                >
+                  {advice.slice(0, 2).map((action, index) => (
+                    <span key={index} className="flex min-w-0 gap-1">
+                      <span className="shrink-0">{index + 1}.</span>
+                      <span className="truncate">{action}</span>
+                    </span>
+                  ))}
+                </span>
+              </Tooltip>
+            ) : (
+              '—'
+            );
+          },
+        },
+        {
+          title: '步骤',
+          width: 150,
+          render: (_, problem) => {
+            const label =
+              problem.seg_cross?.join('、') || problem.seg || '跨段/未映射';
+            return onProblemJump ? (
+              <button
+                type="button"
+                onClick={() => onProblemJump(problem)}
+                aria-label={`定位步骤：${label}`}
+                className="rounded text-left text-sm text-blue-600 hover:underline focus-visible:outline-blue-600"
+              >
+                {label}
+              </button>
+            ) : (
+              label
+            );
+          },
+        },
+        {
+          title: '责任方',
+          width: 120,
+          render: (_, problem) => responsibleParty(problem),
+        },
+        {
+          title: '责任人',
+          width: 120,
+          render: (_, problem) => problem.responsible_person?.trim() || '—',
+        },
+        {
+          title: statusFilter ? (
+            <PainFilterHeader title="处理状态" filter={statusFilter} />
+          ) : (
+            '处理状态'
+          ),
+          hidden: !statusFilter,
+          width: 210,
+          render: (_, problem) => <CiPainTrackingButton problem={problem} />,
+        },
+      ]}
+    />
+  );
+};
+
+const painListClassName =
+  'ci-pain-management scroll-mt-24 rounded-xl border border-slate-200 bg-white p-6 md:p-4';
+
+export const CiReadOnlyPainList: React.FC<{
+  problems: CiProblem[];
+  onProblemJump: (problem: CiProblem) => void;
+  weekly?: boolean;
+  children: React.ReactNode;
+}> = ({ problems, onProblemJump, children, weekly }) => {
+  const [priority, setPriority] = useState<CiPri | null>(null);
+  const listRef = useRef<HTMLElement>(null);
+  const visibleProblems = priority
+    ? problems.filter((problem) => problem.pri === priority)
+    : problems;
+  const showProblems = (next: CiPri) => {
+    setPriority(next);
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  return (
+    <PainListNavigationContext.Provider value={showProblems}>
+      {children}
+      <section
+        ref={listRef}
+        id="ci-report-problems"
+        aria-label="痛点问题"
+        className={painListClassName}
+      >
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-900">痛点问题</h2>
+          <span aria-live="polite" className="text-sm text-slate-500">
+            {visibleProblems.length} 项
+          </span>
+          {priority ? (
+            <>
+              <SeverityBadge severity={priority} />
+              <button
+                type="button"
+                onClick={() => setPriority(null)}
+                className="rounded text-sm text-blue-600 hover:underline focus-visible:outline-blue-600"
+              >
+                重置筛选
+              </button>
+            </>
+          ) : null}
+        </div>
+        <CiPainProblemsTable
+          key={priority ?? 'all'}
+          problems={visibleProblems}
+          emptyText={
+            problems.length
+              ? '没有符合筛选条件的问题'
+              : weekly
+              ? '本周暂无问题'
+              : '当日暂无问题'
+          }
+          onProblemOpen={onProblemJump}
+          onProblemJump={onProblemJump}
+          priorityFilter={{ value: priority, onChange: setPriority }}
+        />
+      </section>
+    </PainListNavigationContext.Provider>
+  );
+};
+
+const TrackingObservation: React.FC<{
+  observation: NonNullable<TrackingRecord['observation']>;
+  status: TrackingStatus;
+}> = ({ observation, status }) => {
+  const progress =
+    'cleanWeeks' in observation
+      ? `${observation.cleanWeeks}/${observation.weeksRequired} 周`
+      : `${observation.cleanDays}/${observation.daysRequired} 天`;
+  return (
+    <div className="rounded-lg border border-slate-200 px-4 py-3 text-sm text-slate-700">
+      <p className="font-medium">
+        {status === 'fixed' ? '已达到修复条件' : `观测进度 ${progress}`}
+      </p>
+      <p className="mt-1 text-xs text-slate-500">
+        {'lastSeenWeek' in observation
+          ? `最近检出周始于 ${observation.lastSeenWeek}。后续一份已发布周报未检出即自动修复，再次检出后恢复进行中。`
+          : `最近出现于 ${observation.lastSeenDay}。连续 ${observation.daysRequired} 天的完整日报未检出后自动标记为已修复，再次检出后恢复进行中。`}
+      </p>
+    </div>
+  );
+};
+
 export const CiPainTrackingProvider: React.FC<{
   scope: TrackingScope;
   repo: CiRepoKey;
@@ -250,6 +553,7 @@ export const CiPainTrackingProvider: React.FC<{
   activePriority?: CiPri | null;
   onResetFilters?: () => void;
   onProblemJump?: (problem: CiProblem) => void;
+  onTrackingChanged?: () => void;
   children: React.ReactNode;
 }> = ({
   scope,
@@ -259,24 +563,24 @@ export const CiPainTrackingProvider: React.FC<{
   activePriority: externalPriority,
   onResetFilters,
   onProblemJump,
+  onTrackingChanged,
   children,
 }) => {
   const [records, setRecords] = useState<Record<string, TrackingRecord>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<CiProblem | null>(null);
-  const [filter, setFilter] = useState<TrackingStatus | 'all'>('all');
-  const [listPriority, setListPriority] = useState<CiPri | null>(null);
-  const activePriority = listPriority ?? externalPriority;
-  const hasFilters = [activeDimension, activePriority, filter !== 'all'].some(
-    Boolean
-  );
+  const [filter, setFilter] = useState<TrackingStatus | null>(null);
+  const [listPriority, setListPriority] = useState<CiPri | null>();
+  const activePriority =
+    listPriority === undefined ? externalPriority : listPriority;
+  const hasFilters = [activeDimension, activePriority, filter].some(Boolean);
   const listRef = useRef<HTMLElement>(null);
   const [listJump, setListJump] = useState(0);
   const resetFilters = () => {
     onResetFilters?.();
-    setListPriority(null);
-    setFilter('all');
+    setListPriority(undefined);
+    setFilter(null);
   };
   const showProblems = (priority: CiPri) => {
     resetFilters();
@@ -384,7 +688,7 @@ export const CiPainTrackingProvider: React.FC<{
     setSaving(true);
     updateError('');
     try {
-      const { data } = await saveTracking({
+      const { data, scoring_refresh_pending } = await saveTracking({
         ...scope,
         problemKey: trackingProblemKey(selected),
         type: nextAction,
@@ -394,6 +698,7 @@ export const CiPainTrackingProvider: React.FC<{
         ...(nextParty && { responsibleParty: nextParty }),
       });
       rememberOperator(operator);
+      onTrackingChanged?.();
       if (!mounted.current) return;
       setRecords((current) => ({ ...current, [data.problemKey]: data }));
       if (!changingParty) setReason('');
@@ -403,6 +708,7 @@ export const CiPainTrackingProvider: React.FC<{
           ? `${message}，当前状态为「${STATUS_META[data.status].label}」`
           : message
       );
+      if (scoring_refresh_pending) toast.error('状态已保存，周报评分暂未刷新');
       return true;
     } catch (error) {
       if (!mounted.current) return;
@@ -430,7 +736,7 @@ export const CiPainTrackingProvider: React.FC<{
   );
   const visibleProblems = scopedProblems.filter(
     (problem) =>
-      filter === 'all' ||
+      !filter ||
       (ready &&
         (records[trackingProblemKey(problem)]?.status ?? 'pending') === filter)
   );
@@ -439,17 +745,25 @@ export const CiPainTrackingProvider: React.FC<{
       (problem) =>
         (records[trackingProblemKey(problem)]?.status ?? 'pending') === value
     ).length;
+  const statusOptions = (Object.keys(STATUS_META) as TrackingStatus[]).map(
+    (value) => ({
+      value,
+      label: `${STATUS_META[value].label}${ready ? `（${count(value)}）` : ''}`,
+    })
+  );
 
   return (
     <TrackingContext.Provider
-      value={{ records, ready: Boolean(ready), loading, open, showProblems }}
+      value={{ records, ready: Boolean(ready), loading, open }}
     >
-      {children}
+      <PainListNavigationContext.Provider value={showProblems}>
+        {children}
+      </PainListNavigationContext.Provider>
       <section
         ref={listRef}
         id="ci-report-problems"
         aria-label="痛点问题"
-        className="ci-pain-management scroll-mt-24 rounded-xl border border-slate-200 bg-white p-6 md:p-4"
+        className={painListClassName}
       >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -471,31 +785,14 @@ export const CiPainTrackingProvider: React.FC<{
               </button>
             ) : null}
           </div>
-          <Space wrap>
-            <Select
-              aria-label="筛选痛点处理状态"
-              value={filter}
-              onChange={setFilter}
-              className="min-w-[200px]"
-              options={[
-                { value: 'all', label: `全部（${scopedProblems.length}）` },
-                ...Object.entries(STATUS_META).map(([value, meta]) => ({
-                  value,
-                  label: `${meta.label}${
-                    ready ? `（${count(value as TrackingStatus)}）` : ''
-                  }`,
-                })),
-              ]}
-            />
-            <Button
-              className="ci-pain-refresh !rounded-[10px]"
-              loading={loading}
-              disabled={saving}
-              onClick={() => setRetry((value) => value + 1)}
-            >
-              刷新状态
-            </Button>
-          </Space>
+          <Button
+            className="ci-pain-refresh !rounded-[10px]"
+            loading={loading}
+            disabled={saving}
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            刷新状态
+          </Button>
         </div>
         {loadError ? (
           <Alert
@@ -513,139 +810,25 @@ export const CiPainTrackingProvider: React.FC<{
             }
           />
         ) : null}
-        <Table<CiProblem>
+        <CiPainProblemsTable
           key={`${activeDimension}:${activePriority}:${filter}:${listJump}`}
-          rowKey={trackingProblemKey}
+          problems={visibleProblems}
+          emptyText={
+            problems.length ? '没有符合筛选条件的问题' : '当日暂无问题'
+          }
+          onProblemOpen={open}
+          onProblemJump={onProblemJump}
           loading={loading}
-          size="middle"
-          tableLayout="fixed"
-          scroll={{ x: 1300 }}
-          pagination={{
-            pageSize: 10,
-            hideOnSinglePage: true,
-            showSizeChanger: false,
+          priorityFilter={{
+            value: activePriority ?? null,
+            onChange: setListPriority,
           }}
-          dataSource={visibleProblems}
-          locale={{
-            emptyText: problems.length
-              ? '没有符合筛选条件的问题'
-              : '当日暂无问题',
+          statusFilter={{
+            value: filter,
+            options: statusOptions,
+            onChange: setFilter,
+            allLabel: `全部（${scopedProblems.length}）`,
           }}
-          columns={[
-            {
-              title: '优先级',
-              dataIndex: 'pri',
-              width: 100,
-              sorter: (a, b) => a.pri.localeCompare(b.pri),
-              render: (value: string) => <SeverityBadge severity={value} />,
-            },
-            {
-              title: '问题',
-              dataIndex: 'title',
-              render: (description: string, problem) => (
-                <button
-                  type="button"
-                  onClick={() => open(problem)}
-                  className="block w-full rounded text-left text-sm leading-6 text-slate-800 hover:text-blue-600 focus-visible:outline-blue-600"
-                >
-                  <span className="line-clamp-2 break-words font-medium">
-                    {description}
-                  </span>
-                  <span
-                    className="mt-1 block truncate text-xs leading-5 text-slate-500"
-                    title={problem.kb}
-                  >
-                    {problem.kb}
-                  </span>
-                </button>
-              ),
-            },
-            {
-              title: '建议',
-              key: 'advice',
-              width: 360,
-              render: (_, problem) => {
-                const advice = getProblemRecommendations(problem).map(
-                  ({ action }) => action.trim()
-                );
-                return advice.length ? (
-                  <Tooltip
-                    title={
-                      <ol className="list-decimal space-y-1 pl-5">
-                        {advice.map((action, index) => (
-                          <li
-                            key={index}
-                            className="whitespace-pre-wrap break-words"
-                          >
-                            {action}
-                          </li>
-                        ))}
-                      </ol>
-                    }
-                    styles={{
-                      root: { maxWidth: 'min(520px, calc(100vw - 32px))' },
-                    }}
-                    trigger={['hover', 'focus']}
-                  >
-                    <span
-                      tabIndex={0}
-                      className="block text-sm leading-5 text-slate-600"
-                    >
-                      {advice.slice(0, 2).map((action, index) => (
-                        <span key={index} className="flex min-w-0 gap-1">
-                          <span className="shrink-0">{index + 1}.</span>
-                          <span className="truncate">{action}</span>
-                        </span>
-                      ))}
-                    </span>
-                  </Tooltip>
-                ) : (
-                  '—'
-                );
-              },
-            },
-            {
-              title: '步骤',
-              width: 150,
-              render: (_, problem) => {
-                const label =
-                  problem.seg_cross?.join('、') || problem.seg || '跨段/未映射';
-                return onProblemJump ? (
-                  <button
-                    type="button"
-                    onClick={() => onProblemJump(problem)}
-                    aria-label={`定位步骤：${label}`}
-                    className="rounded text-left text-sm text-blue-600 hover:underline focus-visible:outline-blue-600"
-                  >
-                    {label}
-                  </button>
-                ) : (
-                  label
-                );
-              },
-            },
-            {
-              title: '责任方',
-              width: 120,
-              render: (_, problem) =>
-                getResponsibleParty(
-                  problem,
-                  records[trackingProblemKey(problem)]
-                ),
-            },
-            {
-              title: '责任人',
-              width: 120,
-              render: (_, problem) => problem.responsible_person?.trim() || '—',
-            },
-            {
-              title: '处理状态',
-              width: 210,
-              render: (_, problem) => (
-                <CiPainTrackingButton problem={problem} />
-              ),
-            },
-          ]}
         />
       </section>
 
@@ -691,18 +874,10 @@ export const CiPainTrackingProvider: React.FC<{
               }
             />
             {ready && record?.observation && (
-              <div className="rounded-lg border border-slate-200 px-4 py-3 text-sm text-slate-700">
-                <p className="font-medium">
-                  {record.status === 'fixed'
-                    ? '已达到修复条件'
-                    : `观测进度 ${record.observation.cleanDays}/${record.observation.daysRequired} 天`}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  最近出现于 {record.observation.lastSeenDay}。连续{' '}
-                  {record.observation.daysRequired}{' '}
-                  天的完整日报未检出后自动标记为已修复，再次检出后恢复进行中。
-                </p>
-              </div>
+              <TrackingObservation
+                observation={record.observation}
+                status={record.status}
+              />
             )}
             {!ready && (
               <Alert
@@ -804,7 +979,14 @@ export const CiPainTrackingProvider: React.FC<{
                         {
                           title: '时间',
                           dataIndex: 'at',
-                          render: formatTrackingTime,
+                          render: (value, entry) => (
+                            <>
+                              {formatTrackingTime(value)}
+                              {entry.week_start ? (
+                                <div>生效周：{entry.week_start}</div>
+                              ) : null}
+                            </>
+                          ),
                           width: 150,
                         },
                         { title: '提交人', dataIndex: 'operator', width: 110 },
@@ -846,7 +1028,6 @@ export const CiPainTrackingProvider: React.FC<{
       </Modal>
       <style jsx global>{`
         .ci-pain-management .ci-pain-refresh.ant-btn,
-        .ci-pain-management .ant-select-selector,
         :is(.ci-pain-management-modal, .ci-pain-invalid-modal)
           :is(
             .ant-btn,

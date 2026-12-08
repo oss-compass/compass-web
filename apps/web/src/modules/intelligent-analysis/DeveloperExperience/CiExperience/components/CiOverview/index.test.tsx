@@ -1,10 +1,43 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useRouter } from 'next/router';
+import { fetchCiRepoComparison } from '../../overviewApi';
 import CiOverview from './index';
 
-jest.mock('next/router', () => ({ useRouter: () => ({ query: {} }) }));
-jest.mock('next/dynamic', () => () => () => null);
+jest.mock('next/router', () => ({ useRouter: jest.fn(() => ({ query: {} })) }));
+jest.mock('../../overviewApi', () => ({ fetchCiRepoComparison: jest.fn() }));
 jest.mock('./CiScoreInsights', () => () => null);
+jest.mock('./CiFrequentPainSection', () => () => null);
+jest.mock('./CiPainProgress', () => () => null);
+jest.mock('./CiTrendModal', () => () => null);
+
+beforeAll(() => {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: jest.fn(() => ({
+      matches: false,
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+    })),
+  });
+});
+
+const repositoryResponse = { items: [], options: { repos: [], teams: [] } };
+const comparison = fetchCiRepoComparison as jest.Mock;
+
+beforeEach(() => {
+  comparison.mockResolvedValue(repositoryResponse);
+});
+
+const renderOverview = (overview: React.ReactElement) => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { cacheTime: 0 } },
+  });
+  return render(
+    <QueryClientProvider client={client}>{overview}</QueryClientProvider>
+  );
+};
 
 it.each([
   [[87], false],
@@ -12,7 +45,7 @@ it.each([
   [[87, 87], true],
 ] as const)('renders the trend for %j', (scores, hasTrend) => {
   const days = scores.map((_, index) => `2026-11-${24 + index}`);
-  render(
+  renderOverview(
     <CiOverview
       data={{
         runtime: { name: 'runtime', workflow: 'ci', days, boards: {} },
@@ -49,9 +82,91 @@ it.each([
   }
 });
 
+it('shows and links each repository’s latest week when the weeks differ', async () => {
+  const week = { week_start: '2026-11-30', week_end: '2026-12-06' };
+  const olderWeek = { week_start: '2026-11-23', week_end: '2026-11-29' };
+  const router = useRouter as jest.Mock;
+  router.mockReturnValue({ query: { expandAllTeams: 'true' } });
+  comparison.mockResolvedValue({
+    items: [
+      { repo: 'runtime', teamName: '运行时', repoCategory: '未分类' },
+      { repo: 'ge', teamName: '运行时', repoCategory: '未分类' },
+    ],
+    options: { repos: [], teams: [] },
+  });
+  try {
+    renderOverview(
+      <CiOverview
+        reportWeeks={{ runtime: week, ge: olderWeek }}
+        data={{
+          runtime: {
+            name: 'runtime',
+            workflow: 'ci',
+            days: [week.week_start],
+            boards: {},
+          },
+          ge: {
+            name: 'ge',
+            workflow: 'ci',
+            days: [olderWeek.week_start],
+            boards: {},
+          },
+        }}
+        journeys={{
+          runtime: {
+            projectName: 'runtime',
+            workflow: 'ci',
+            days: [week.week_start],
+            boards: {
+              [week.week_start]: {
+                scores: { total: 87, scoring_version: 'ci-experience-v1' },
+              },
+            },
+          },
+          ge: {
+            projectName: 'ge',
+            workflow: 'ci',
+            days: [olderWeek.week_start],
+            boards: {
+              [olderWeek.week_start]: {
+                scores: { total: 75, scoring_version: 'ci-experience-v1' },
+              },
+            },
+          },
+        }}
+        onRetryPain={jest.fn()}
+      />
+    );
+
+    expect(screen.queryByText('按各仓库最新周报统计')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: '展开运行时' }));
+    const report = screen.getByRole('link', {
+      name: '2026-11-30 至 2026-12-06',
+    });
+    const params = new URL(report.getAttribute('href')!, location.href)
+      .searchParams;
+    expect(params.get('repo')).toBe('runtime');
+    expect(params.get('week')).toBe(week.week_start);
+    expect(params.has('day')).toBe(false);
+    const olderReport = screen.getByRole('link', {
+      name: '2026-11-23 至 2026-11-29',
+    });
+    expect(olderReport).toHaveAttribute(
+      'href',
+      expect.stringContaining('repo=ge&week=2026-11-23')
+    );
+    expect(fetchCiRepoComparison).toHaveBeenCalledWith(
+      { repo: '', team: '', keyword: '', period: 'week' },
+      expect.anything()
+    );
+  } finally {
+    router.mockReturnValue({ query: {} });
+  }
+});
+
 it('shows the current scoring document in a collapsed QA section at the bottom of the overview', () => {
   const days = ['2026-11-23', '2026-11-24'];
-  render(
+  renderOverview(
     <CiOverview
       data={{
         runtime: { name: 'runtime', workflow: 'ci', days, boards: {} },

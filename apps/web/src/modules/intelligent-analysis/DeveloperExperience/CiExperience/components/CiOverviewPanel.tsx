@@ -69,6 +69,12 @@ const CiOverviewPanel: React.FC<{ org?: string }> = ({ org }) => {
         <CiOverview
           data={query.data.datasets}
           journeys={query.data.journeys}
+          reportWeeks={Object.fromEntries(
+            query.data.catalog.map(({ repo, week_start, week_end }) => [
+              repo,
+              { week_start, week_end },
+            ])
+          )}
           painData={query.data.pain_overview ?? undefined}
           painLoading={query.isFetching}
           painError={!query.data.pain_overview}

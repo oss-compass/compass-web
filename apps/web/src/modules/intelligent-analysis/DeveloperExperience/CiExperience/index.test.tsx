@@ -95,7 +95,7 @@ beforeEach(() => {
 });
 
 it('shows the newest full dates first and stores the selected day in the URL', () => {
-  router.query = { repo: 'runtime', org: 'cann' };
+  router.query = { repo: 'runtime', org: 'cann', period: 'day' };
   const { rerender } = render(<CiExperience />);
   expect(screen.getByTestId('report')).toHaveTextContent(
     'runtime:2026-11-03:71'
@@ -232,12 +232,12 @@ it('keeps the period selector available when the repository has no weekly report
   );
 });
 
-it('defaults to the weekly view when a repository only has weekly reports', () => {
+it('defaults to the weekly view and keeps the selected repository when switching to daily', () => {
   const week = { week_start: '2026-11-02', week_end: '2026-11-08' };
   (useCiReportPageQuery as jest.Mock).mockReturnValue({
     data: {
-      ...current,
-      available_days: [],
+      ...response('ge'),
+      available_days: ['2026-11-03'],
       available_weeks: [week],
       selected_day: week.week_start,
       selected_week: week,
@@ -245,11 +245,24 @@ it('defaults to the weekly view when a repository only has weekly reports', () =
     isLoading: false,
   });
   render(<CiExperience />);
+  expect(useCiReportPageQuery).toHaveBeenLastCalledWith(
+    undefined,
+    'week',
+    true
+  );
   expect(screen.getByRole('combobox', { name: '周期' })).toHaveValue('week');
   expect(screen.getByRole('combobox', { name: '日期' })).toHaveValue(
     week.week_start
   );
   expect(screen.getByTestId('report')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: '周期' }), {
+    target: { value: 'day' },
+  });
+  expect(router.push).toHaveBeenLastCalledWith(
+    { pathname: '/report', query: { repo: 'ge', day: '2026-11-03' } },
+    undefined,
+    { shallow: true }
+  );
 });
 
 it('resets the date for a new repository and restores it on browser back navigation', () => {
@@ -266,8 +279,23 @@ it('resets the date for a new repository and restores it on browser back navigat
   );
   router.query = { repo: 'ge' };
   current = response('ge', ['2026-11-01', '2026-11-04']);
+  (useCiReportPageQuery as jest.Mock).mockImplementation((repo, period) => ({
+    data:
+      repo === 'ge' && period === 'week'
+        ? {
+            ...current,
+            selected_week: { week_start: '2026-11-02', week_end: '2026-11-08' },
+            available_weeks: [
+              { week_start: '2026-11-02', week_end: '2026-11-08' },
+            ],
+            selected_day: '2026-11-02',
+            journey: { boards: { '2026-11-02': { scores: { total: 80 } } } },
+          }
+        : { ...current, selected_day: period },
+    isLoading: false,
+  }));
   rerender(<CiExperience />);
-  expect(screen.getByTestId('report')).toHaveTextContent('ge:2026-11-04:80');
+  expect(screen.getByTestId('report')).toHaveTextContent('ge:2026-11-02:80');
   router.query = previousQuery;
   current = response();
   rerender(<CiExperience />);
@@ -283,7 +311,7 @@ it('shows empty for unknown repositories and disables queries for other organiza
   expect(screen.getByText('该仓库暂无 CI 报告数据')).toBeInTheDocument();
   expect(useCiReportPageQuery).toHaveBeenLastCalledWith(
     'unknown',
-    undefined,
+    'week',
     true
   );
   router.query = {};
@@ -291,7 +319,7 @@ it('shows empty for unknown repositories and disables queries for other organiza
   expect(screen.queryByTestId('report')).not.toBeInTheDocument();
   expect(useCiReportPageQuery).toHaveBeenLastCalledWith(
     undefined,
-    undefined,
+    'week',
     false
   );
 });
@@ -335,9 +363,5 @@ it('starts the selected report request without waiting for a separate catalog qu
 it('does not request data until the router is ready', () => {
   router.isReady = false;
   render(<CiExperience />);
-  expect(useCiReportPageQuery).toHaveBeenCalledWith(
-    undefined,
-    undefined,
-    false
-  );
+  expect(useCiReportPageQuery).toHaveBeenCalledWith(undefined, 'week', false);
 });

@@ -25,6 +25,7 @@ import {
   RedoOutlined,
   RocketOutlined,
   SmileFilled,
+  ToolOutlined,
 } from '@ant-design/icons';
 import { Card, Checkbox, Modal, Popover, Tooltip } from 'antd';
 import type {
@@ -95,6 +96,16 @@ const SEG_META: Record<
     icon: <CodeOutlined />,
     color: '#ea580c',
     code: 'COMPILE',
+  },
+  测试验证: {
+    icon: <ExperimentOutlined />,
+    color: '#0d9488',
+    code: 'VERIFY',
+  },
+  反馈与修复: {
+    icon: <ToolOutlined />,
+    color: '#d97706',
+    code: 'FEEDBACK & FIX',
   },
   单元测试: {
     icon: <ExperimentOutlined />,
@@ -191,7 +202,7 @@ const StageCard: React.FC<{
   const observations = getStageObservations(stage);
   const recommendations = getStageRecommendations(problems);
   return (
-    <div className="flex w-full min-w-0 flex-col items-center">
+    <div className="flex w-[208px] flex-none flex-col items-center">
       <div
         role="button"
         tabIndex={0}
@@ -432,14 +443,17 @@ const painDetailHeadingClass = 'font-semibold text-slate-700';
 const StageProblem: React.FC<{
   problem: CiJourneyProblem;
   responsibleParty: string;
+  defaultOpen: boolean;
   /** 外部跳转定位时临时高亮 */
   highlighted?: boolean;
-}> = ({ problem, responsibleParty, highlighted }) => {
+}> = ({ problem, responsibleParty, defaultOpen, highlighted }) => {
   const repositoryUrl = useCiRepositoryUrl();
   const { root, impact } = problem;
   const runs = problem.runs ?? [];
   const recommendations = getProblemRecommendations(problem);
-  const [open, setOpen] = useState(false);
+  const [openOverride, setOpen] = useState<boolean>();
+  const open = openOverride ?? defaultOpen;
+  const toggleOpen = () => setOpen(!open);
   useEffect(() => {
     if (highlighted) setOpen(true);
   }, [highlighted]);
@@ -467,7 +481,7 @@ const StageProblem: React.FC<{
       <div className="flex w-full items-start justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50">
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggleOpen}
           aria-expanded={open}
           className="min-w-0 flex-1 text-left"
         >
@@ -497,7 +511,7 @@ const StageProblem: React.FC<{
           <CiPainTrackingButton problem={problem} />
           <button
             type="button"
-            onClick={() => setOpen((value) => !value)}
+            onClick={toggleOpen}
             aria-label={open ? '收起痛点详情' : '展开痛点详情'}
             aria-expanded={open}
             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white hover:text-slate-600"
@@ -790,6 +804,7 @@ const StagePainSection: React.FC<{
               key={key}
               problem={problem}
               responsibleParty={responsibleParty}
+              defaultOpen={visibleProblems.length === 1}
               highlighted={highlightKey === problemKey(problem)}
             />
           ))}
@@ -882,7 +897,8 @@ const StageDetailPanel: React.FC<{
               {observations.map((observation) => {
                 const metric = getCiMetricDefinition(observation.name);
                 const note =
-                  metric?.name === '平台失败率' &&
+                  (metric?.name === '平台失败率' ||
+                    metric?.name === '阶段失败率') &&
                   /[起次]$/.test(observation.value)
                     ? weekly
                       ? '本条周报展示的是失败次数。'
@@ -1094,42 +1110,37 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
           <div className="h-px flex-1 bg-slate-200" />
         </div>
 
-        {/* 旅程段按可用宽度自动分列，空间不足时换行，避免横向滚动。 */}
-        <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,208px),1fr))] items-start gap-x-10 gap-y-6 px-2 pb-2 pt-1">
-          {stages.length === 0 ? (
-            <p className="text-center text-sm text-slate-500">
-              当日暂无已评估的旅程步骤。
-            </p>
-          ) : null}
-          {stages.map((stage, index) => {
-            return (
-              <div key={stage.seg} className="relative min-w-0">
-                <StageCard
-                  stage={stage}
-                  active={activeKey === stage.seg}
-                  onClick={() => selectStage(stage.seg)}
-                />
-                {index < stages.length - 1 ? (
-                  <div
-                    className="pointer-events-none absolute -right-7 top-0 flex h-[260px] w-4 items-center justify-center text-slate-300"
-                    aria-hidden="true"
-                  >
-                    {/* 下一段与当前都 parallel 时，显示 ∥ */}
-                    {stages[index + 1]?.parallel && stage.parallel ? (
-                      <Tooltip title="报告标记为并行执行的步骤">
-                        <span className="text-lg font-bold text-indigo-400">
-                          ∥
-                        </span>
-                      </Tooltip>
-                    ) : (
+        {stages.length === 0 ? (
+          <p className="mt-6 px-2 pb-2 pt-1 text-center text-sm text-slate-500">
+            当日暂无已评估的旅程步骤。
+          </p>
+        ) : (
+          <div className="mt-6 overflow-x-auto pb-2 pt-1 [scrollbar-width:thin]">
+            <div
+              role="group"
+              aria-label="已评估的旅程步骤"
+              className="flex w-max min-w-full items-stretch justify-center gap-1 px-2"
+            >
+              {stages.map((stage, index) => (
+                <React.Fragment key={stage.seg}>
+                  <StageCard
+                    stage={stage}
+                    active={activeKey === stage.seg}
+                    onClick={() => selectStage(stage.seg)}
+                  />
+                  {index < stages.length - 1 ? (
+                    <span
+                      className="flex flex-none items-center px-1 text-slate-300"
+                      aria-hidden="true"
+                    >
                       <ArrowRightOutlined className="text-base" />
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
+                    </span>
+                  ) : null}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* 分隔条与社区入门报告一致；详情保留左目录、右内容布局。 */}
         <div className="mt-6" hidden={!activeKey}>

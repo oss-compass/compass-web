@@ -34,3 +34,6 @@ export const CI_OVERVIEW_STATUS_META: Record<
 
 export const REPAIR_RATE_NOTE =
   '已修复问题 ÷ 有效问题（含待处理）；非有效问题不计入分母。无有效问题时为 100%。';
+
+export const WEEKLY_REPAIR_RATE_NOTE =
+  '按各仓最新周报汇总。闭环率为新增闭环数除以检出或新增闭环的有效痛点数。';

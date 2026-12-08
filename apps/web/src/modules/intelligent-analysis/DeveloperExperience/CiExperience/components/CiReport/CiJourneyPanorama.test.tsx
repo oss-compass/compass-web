@@ -98,6 +98,40 @@ it('opens collapsed details when selecting a panorama card and keeps the directo
   expect(getToggle()).toHaveTextContent('触发确认');
 });
 
+it('renders the supplied stages in source order with arrows even between parallel stages', () => {
+  render(
+    <CiJourneyPanorama
+      {...props}
+      weekly
+      journey={{
+        ...journey,
+        boards: {
+          [day]: {
+            ...journey.boards[day],
+            stages: [
+              { ...stage('静态检查'), parallel: true },
+              { ...stage('测试验证'), parallel: true },
+              stage('反馈与修复'),
+            ],
+          },
+        },
+      }}
+    />
+  );
+  const cards = screen.getByRole('group', { name: '已评估的旅程步骤' });
+  expect(within(cards).getAllByLabelText('arrow-right')).toHaveLength(2);
+  expect(within(cards).queryByText('∥')).not.toBeInTheDocument();
+  const directory = screen.getByRole('navigation', { name: '旅程名称' });
+  const entries = within(directory).getAllByRole('button');
+  expect(entries).toHaveLength(3);
+  expect(entries[0]).toHaveTextContent(/1\s*静态检查\s*LINT · 80 分/);
+  expect(entries[1]).toHaveTextContent(/2\s*测试验证\s*VERIFY · 80 分/);
+  expect(entries[2]).toHaveTextContent(
+    /3\s*反馈与修复\s*FEEDBACK & FIX · 80 分/
+  );
+  expect(screen.queryByText('触发确认')).not.toBeInTheDocument();
+});
+
 const pain: CiJourneyProblem = {
   seg: '编译',
   kb: 'compile-failure',
@@ -119,6 +153,37 @@ const pain: CiJourneyProblem = {
     dest: 'CI 维护者',
   },
 };
+
+it.each([false, true])(
+  'starts with the only stage pain expanded (weekly=%s)',
+  (weekly) => {
+    const currentJourney = {
+      ...journey,
+      boards: {
+        [day]: {
+          ...journey.boards[day],
+          stages: [stage('触发确认'), { ...stage('编译'), problems: [pain] }],
+        },
+      },
+    };
+    render(
+      <CiJourneyPanorama {...props} journey={currentJourney} weekly={weekly} />
+    );
+
+    const pains = within(screen.getByRole('region', { name: '痛点' }));
+    expect(pains.getByRole('region', { name: '根因分析' })).toBeVisible();
+    const toggle = pains.getByRole('button', { name: '收起痛点详情' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(
+      pains.queryByRole('region', { name: '根因分析' })
+    ).not.toBeInTheDocument();
+    expect(pains.getByRole('button', { name: '展开痛点详情' })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+  }
+);
 
 it('includes platform pains by default and filters them across stage details', () => {
   const platformPain = {
@@ -148,6 +213,9 @@ it('includes platform pains by default and filters them across stage details', (
   });
   expect(includePlatform).toBeChecked();
   expect(pains.getByText('2 项')).toBeVisible();
+  expect(pains.getAllByRole('button', { name: '展开痛点详情' })).toHaveLength(
+    2
+  );
   expect(pains.getByRole('button', { name: /工具脚本失败/ })).toBeVisible();
   expect(pains.getAllByText('P1 关键卡点')).toHaveLength(2);
   expect(pains.getAllByText('P1 关键卡点')[0]).toHaveStyle({
@@ -161,6 +229,7 @@ it('includes platform pains by default and filters them across stage details', (
   expect(pains.getByText('1 项')).toBeVisible();
   expect(pains.queryByRole('button', { name: /工具脚本失败/ })).toBeNull();
   expect(pains.getByRole('button', { name: /编译环境缺少依赖/ })).toBeVisible();
+  expect(pains.getByRole('region', { name: '根因分析' })).toBeVisible();
 
   const directory = within(
     screen.getByRole('navigation', { name: '旅程名称' })
@@ -525,7 +594,7 @@ it('shows a one-line metric description and opens the full definition on hover a
           {
             ...currentStage,
             cells: {
-              stability: { ...cell, name: '段失败率（全车道）', disp: '0 起' },
+              stability: { ...cell, name: '段失败率(全车道)', disp: '0 起' },
               efficiency: { ...cell, name: '阶段耗时中位', disp: '10 s' },
               interaction: { ...cell, fallback: true },
               cost: { ...cell, fallback: true },
@@ -538,24 +607,24 @@ it('shows a one-line metric description and opens the full definition on hover a
   render(<CiJourneyPanorama {...props} journey={currentJourney} />);
 
   const observations = within(screen.getByRole('region', { name: '指标' }));
-  const [platformCard, durationCard] = observations.getAllByRole('listitem');
-  expect(within(platformCard).getByText('平台失败率')).toBeVisible();
-  expect(within(platformCard).getByText('稳定性')).toBeVisible();
-  expect(within(platformCard).getByText('0 起')).toBeVisible();
-  const description = /流水线失败中因平台侧故障导致失败的比例/;
-  expect(within(platformCard).getByText(description)).toHaveClass('truncate');
+  const [failureCard, durationCard] = observations.getAllByRole('listitem');
+  expect(within(failureCard).getByText('阶段失败率')).toBeVisible();
+  expect(within(failureCard).getByText('稳定性')).toBeVisible();
+  expect(within(failureCard).getByText('0 起')).toBeVisible();
+  const description = /进入本阶段的流水线执行中，各类原因导致失败的比例/;
+  expect(within(failureCard).getByText(description)).toHaveClass('truncate');
   expect(within(durationCard).getByText('效率')).toBeVisible();
   expect(observations.queryByText('计算方式')).not.toBeInTheDocument();
 
-  fireEvent.mouseEnter(platformCard);
+  fireEvent.mouseEnter(failureCard);
   await waitFor(() =>
     expect(screen.getByText(description, { selector: 'dd' })).toBeVisible()
   );
   expect(
-    screen.getByText(/平台侧故障导致的失败次数 ÷ 已经判定失败原因的失败次数/)
+    screen.getByText('本阶段全车道失败 Run 数 ÷ 触达本阶段的 Run 数 × 100%')
   ).toBeVisible();
   expect(screen.getByText('本条日报展示的是失败次数。')).toBeVisible();
-  fireEvent.mouseLeave(platformCard);
+  fireEvent.mouseLeave(failureCard);
 
   expect(durationCard).toHaveAttribute('tabindex', '0');
   fireEvent.focus(durationCard);

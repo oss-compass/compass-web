@@ -18,20 +18,21 @@ const bands = [
 
 const inverseRate = '100 − 比例百分数';
 const durationBaseline = '按下方历史耗时基线换算';
-const executionStages = '构建准备至真机验证';
+const executionStages = '构建准备、静态检查、编译、测试验证';
+const feedbackAndRepair = '反馈与修复';
 
 const stageMetrics = [
-  ['触发确认', '触发失败率（含启动失败）', inverseRate],
-  ['触发确认', '确认时延中位', durationBaseline],
-  ['触发确认', '无确认回帖率', inverseRate],
-  [executionStages, '阶段失败率（全车道）', inverseRate],
+  ['触发确认（历史）', '触发失败率（含启动失败）', inverseRate],
+  ['触发确认（历史）', '确认时延中位', durationBaseline],
+  ['触发确认（历史）', '无确认回帖率', inverseRate],
+  [executionStages, '阶段失败率', inverseRate],
   [executionStages, '阶段耗时中位', durationBaseline],
   ['触发确认及执行阶段', '平台及待定失败率', inverseRate],
-  ['结果反馈', '首次失败反馈时延', durationBaseline],
-  ['结果反馈', '失败告知覆盖率', '覆盖率百分数'],
-  ['修复重试', '重复执行机时占比', inverseRate],
-  ['修复重试', '重试再失败率(滚动 7 日)', inverseRate],
-  ['修复重试', '失败修复时长（近 7 日中位数）', durationBaseline],
+  [feedbackAndRepair, '首次失败反馈时延', durationBaseline],
+  [feedbackAndRepair, '失败告知覆盖率', '覆盖率百分数'],
+  [feedbackAndRepair, '重复执行机时占比', inverseRate],
+  [feedbackAndRepair, '重试再失败率(滚动 7 日)', inverseRate],
+  [feedbackAndRepair, '失败修复时长（近 7 日中位数）', durationBaseline],
 ].map(([stage, label, scoreRule]) => ({
   stage,
   label,
@@ -88,7 +89,7 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
             </ScoreRuleTable>
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
               {weekly
-                ? '在同一仓库、流水线和观测周内，按周报提交的痛点计分，每个归段痛点计一次。'
+                ? '在同一仓库、流水线和观测周内，每个归段痛点计一次。待确认和有效痛点计入，已判无效和未映射到单一阶段的痛点跳过。'
                 : '在同一仓库、流水线和观测日内，每个归段痛点计一次。待确认和有效痛点计入，已判无效和未映射到单一阶段的痛点跳过。'}
             </p>
           </div>
@@ -139,7 +140,10 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
             )}
           </ScoreRuleTable>
           <p>
-            触发确认在触发失败率与平台及待定失败率中选一项。执行阶段在阶段失败率与平台及待定失败率中选一项。
+            新报告只列实际适用的阶段。历史报告的单元测试、系统测试、真机验证沿用执行阶段指标，结果反馈和修复重试各自保留原有指标。
+          </p>
+          <p>
+            历史的触发确认在触发失败率与平台及待定失败率中选一项。执行阶段在阶段失败率与平台及待定失败率中选一项。
           </p>
           <p>
             <strong>历史耗时基线</strong>
@@ -161,7 +165,7 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
           <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
             各有分阶段等权平均。0 分参与平均，未评估阶段不占分母。
             {weekly
-              ? '周报上传时根据整周指标和痛点计算得分。'
+              ? '周报发布时根据整周指标和痛点计算得分，痛点有效性变化时重新计算。'
               : '报告上传时计算得分，管理员可按观测日重算。'}
           </p>
           <pre className="overflow-x-auto rounded-xl bg-slate-900 px-4 py-3 text-xs leading-5 text-slate-100">

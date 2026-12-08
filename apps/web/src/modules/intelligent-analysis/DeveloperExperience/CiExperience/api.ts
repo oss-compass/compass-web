@@ -47,6 +47,9 @@ export type CiReportPageResponse = Omit<CiDatasetResponse, 'dataset'> & {
   available_weeks?: CiReportWeek[];
   selected_day: string | null;
   selected_week?: CiReportWeek | null;
+  selected_period?: 'week' | 'day';
+  can_manage_pains?: boolean;
+  report_revision?: string | null;
 };
 
 export type CiOverviewDataset = Pick<
@@ -77,8 +80,11 @@ export type CiOverviewJourney = Pick<
 };
 
 export type CiDatasetsResponse = {
+  period?: 'week';
+  week_start?: string | null;
+  week_end?: string | null;
   pain_overview?: CiPainOverview | null;
-  catalog: CiCatalogEntry[];
+  catalog: Array<CiCatalogEntry & CiReportWeek>;
   datasets: Record<CiRepoKey, CiOverviewDataset>;
   journeys: Record<CiRepoKey, CiOverviewJourney>;
 };
@@ -163,17 +169,21 @@ export const fetchCiDatasets = async (
   signal?: AbortSignal
 ): Promise<CiDatasetsResponse> => {
   const response = await compassApiFetch<CiDatasetsResponse>(
-    `${endpoint}/overview?include_pains=true`,
+    `${endpoint}/overview?include_pains=true&period=week`,
     { signal }
   );
-  response.catalog = readCatalog(response.catalog);
-  if (!response.datasets || !response.journeys)
+  readCatalog(response.catalog);
+  if (!response.datasets || !response.journeys || response.period !== 'week')
     throw new Error('CI 总览数据格式异常');
-  for (const { repo } of response.catalog) {
+  for (const { repo, week_start, week_end } of response.catalog) {
     const dataset = response.datasets[repo];
     const journey = response.journeys[repo];
     if (
+      !week_start ||
+      !week_end ||
       !Array.isArray(dataset?.days) ||
+      dataset.days.length !== 1 ||
+      dataset.days[0] !== week_start ||
       !journey?.boards ||
       journey.workflow !== dataset.workflow ||
       journey.projectName !== dataset.name ||
@@ -202,6 +212,7 @@ export const fetchCiReportPage = async (
     ...(period && /^week:\d{4}-\d{2}-\d{2}$/.test(period)
       ? { week: period.slice('week:'.length) }
       : {}),
+    ...(period === 'week' || period === 'day' ? { period } : {}),
   });
   const response = await compassApiFetch<CiReportPageResponse>(
     `${endpoint}/report?${params}`,

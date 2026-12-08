@@ -13,7 +13,7 @@ export type OverviewPainPriority = {
   badge?: React.ReactNode;
   color: string;
   total: number;
-  rate: number;
+  rate: number | null;
   counts: Record<string, number>;
 };
 export type OverviewPainSummaryCard = {
@@ -36,10 +36,10 @@ const OverviewPainProgress: React.FC<{
   rateLabel?: string;
   rateHint?: string;
   onOpen: (state?: string, priority?: string) => void;
-  trendTitle: string;
-  trendControls: React.ReactNode;
-  trendContent: React.ReactNode;
-  trendLegend: React.ReactNode;
+  trendTitle?: string;
+  trendControls?: React.ReactNode;
+  trendContent?: React.ReactNode;
+  trendLegend?: React.ReactNode;
   trendEmpty?: React.ReactNode;
 }> = ({
   cards,
@@ -102,7 +102,7 @@ const OverviewPainProgress: React.FC<{
         </div>
       ))}
     </div>
-    <div className="pain-duo">
+    <div className={`pain-duo ${trendTitle ? '' : 'pain-no-trend'}`}>
       <section className="pain-panel pain-priorities">
         <h4 className="pain-mini">{priorityTitle}</h4>
         {progressContent ?? (
@@ -128,7 +128,11 @@ const OverviewPainProgress: React.FC<{
                     {priority.total === 0 && (
                       <span
                         className="pain-status-no-tracking"
-                        title={`需跟踪问题为 0，${rateLabel}按 100% 展示`}
+                        title={
+                          priority.rate == null
+                            ? '暂无有效问题'
+                            : `需跟踪问题为 0，${rateLabel}按 100% 展示`
+                        }
                         style={{
                           background: 'var(--overview-slateBorder)',
                           color: 'var(--overview-slate)',
@@ -161,14 +165,16 @@ const OverviewPainProgress: React.FC<{
                       className="pain-priority-rate"
                       style={{
                         color:
-                          priority.total === 0
+                          priority.total === 0 || priority.rate == null
                             ? 'var(--overview-slate)'
                             : priority.rate > 0
                             ? 'var(--overview-greenDark)'
                             : 'var(--overview-slateLight)',
                       }}
                     >
-                      {priority.rate.toFixed(1)}%
+                      {priority.rate == null
+                        ? '—'
+                        : `${priority.rate.toFixed(1)}%`}
                     </span>
                   </Tooltip>
                 </div>
@@ -185,20 +191,22 @@ const OverviewPainProgress: React.FC<{
           </>
         )}
       </section>
-      <section className="pain-panel pain-weekly">
-        <div className="ov-panel-head">
-          <div className="ov-panel-title">{trendTitle}</div>
-          {trendControls}
-        </div>
-        {trendContent ? (
-          <>
-            <div className="pain-trend-chart">{trendContent}</div>
-            <div className="oj-trend-legend">{trendLegend}</div>
-          </>
-        ) : (
-          <div className="pain-trend-empty">{trendEmpty}</div>
-        )}
-      </section>
+      {trendTitle && (
+        <section className="pain-panel pain-weekly">
+          <div className="ov-panel-head">
+            <div className="ov-panel-title">{trendTitle}</div>
+            {trendControls}
+          </div>
+          {trendContent ? (
+            <>
+              <div className="pain-trend-chart">{trendContent}</div>
+              <div className="oj-trend-legend">{trendLegend}</div>
+            </>
+          ) : (
+            <div className="pain-trend-empty">{trendEmpty}</div>
+          )}
+        </section>
+      )}
     </div>
     <style jsx>{`
       .pain-progress-reference {
@@ -223,6 +231,9 @@ const OverviewPainProgress: React.FC<{
         gap: 14px;
         margin-top: 24px;
         align-items: stretch;
+      }
+      .pain-no-trend {
+        grid-template-columns: minmax(0, 1fr);
       }
       .pain-panel {
         min-width: 0;

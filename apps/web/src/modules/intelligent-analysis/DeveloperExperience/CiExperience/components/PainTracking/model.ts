@@ -22,8 +22,10 @@ export type TrackingScope = {
   org: string;
   repo: string;
   workflow: string;
-  day: string;
-};
+} & (
+  | { day: string; period?: 'day' }
+  | { week: string; period: 'week'; report_revision: string }
+);
 
 export type TrackingRecord = {
   problemKey: string;
@@ -32,12 +34,22 @@ export type TrackingRecord = {
   updatedAt: string;
   manualDecision?: boolean;
   responsibleParty?: ResponsibleParty | null;
-  observation?: {
-    daysRequired: number;
-    cleanDays: number;
-    lastSeenDay: string;
-    fixedOn: string | null;
-  } | null;
+  observation?:
+    | ((
+        | {
+            daysRequired: number;
+            cleanDays: number;
+            lastSeenDay: string;
+          }
+        | {
+            weeksRequired: number;
+            cleanWeeks: number;
+            lastSeenWeek: string;
+          }
+      ) & {
+        fixedOn: string | null;
+      })
+    | null;
   history: Array<{
     action: HistoricalTrackingAction;
     from: TrackingStatus;
@@ -47,6 +59,7 @@ export type TrackingRecord = {
     fromParty?: string | null;
     toParty?: ResponsibleParty;
     at: string;
+    week_start?: string;
   }>;
 };
 

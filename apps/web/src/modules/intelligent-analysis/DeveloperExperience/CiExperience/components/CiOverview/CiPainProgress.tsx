@@ -18,6 +18,7 @@ import type { TrackingStatus } from '../PainTracking/model';
 import {
   CI_OVERVIEW_STATUS_META,
   REPAIR_RATE_NOTE,
+  WEEKLY_REPAIR_RATE_NOTE,
 } from './statusPresentation';
 import {
   countPainProgress,
@@ -105,10 +106,14 @@ const CommonIssueList: React.FC<{
 const CiPainProgress: React.FC<{
   issues: CiTopIssue[];
   reportHref: CiReportHref;
-}> = ({ issues, reportHref }) => {
+  weekly?: boolean;
+}> = ({ issues, reportHref, weekly }) => {
   const [mode, setMode] = React.useState<'overall' | 'common'>('overall');
   const commonOnly = mode === 'common';
-  const commonQuery = useCiCommonIssuesQuery(commonOnly);
+  const commonQuery = useCiCommonIssuesQuery(
+    commonOnly,
+    weekly ? 'week' : undefined
+  );
   const commonSnapshots = commonQuery.data?.snapshots ?? [];
   const [detail, setDetail] = React.useState<{
     title: string;
@@ -118,7 +123,8 @@ const CiPainProgress: React.FC<{
     kind: 'weeks',
     weeks: 7,
   });
-  const query = useCiPainTrendsQuery(false, !commonOnly);
+  const query = useCiPainTrendsQuery(false, !commonOnly && !weekly);
+  const rateNote = weekly ? WEEKLY_REPAIR_RATE_NOTE : REPAIR_RATE_NOTE;
   const headerActions = (
     <Segmented<'overall' | 'common'>
       aria-label="痛点问题类型"
@@ -198,8 +204,11 @@ const CiPainProgress: React.FC<{
                 })),
                 {
                   label: '闭环率',
-                  value: `${progress.rate.toFixed(1)}%`,
-                  hint: REPAIR_RATE_NOTE,
+                  value:
+                    weekly && !progress.effective
+                      ? '—'
+                      : `${progress.rate.toFixed(1)}%`,
+                  hint: rateNote,
                 },
               ]}
               priorities={priorities.map((item) => {
@@ -213,15 +222,15 @@ const CiPainProgress: React.FC<{
                   color: item.tagColor,
                   counts,
                   total: counts.total,
-                  rate: counts.rate,
+                  rate: weekly && !counts.effective ? null : counts.rate,
                 };
               })}
               states={states}
               priorityTitle="各优先级问题处理进展"
               rateLabel="闭环率"
-              rateHint={REPAIR_RATE_NOTE}
+              rateHint={rateNote}
               onOpen={open}
-              trendTitle="周度痛点趋势及闭环率"
+              trendTitle={weekly ? undefined : '周度痛点趋势及闭环率'}
               trendControls={
                 <TrendWindowPicker
                   value={trendWindow}
@@ -281,6 +290,7 @@ const CiPainProgress: React.FC<{
             <CiCommonIssueProgress
               snapshots={commonSnapshots}
               reportHref={reportHref}
+              weekly={weekly}
               loading={commonQuery.isLoading}
               error={commonQuery.isError}
               onRetry={() => void commonQuery.refetch()}
@@ -288,7 +298,9 @@ const CiPainProgress: React.FC<{
                 commonSnapshots.length === 0 ? (
                   <CommonIssueList
                     issues={issues.filter(
-                      (issue) => issue.is_common_issue === true
+                      (issue) =>
+                        issue.is_common_issue === true &&
+                        issue.detected !== false
                     )}
                     onOpen={(title, rows) => setDetail({ title, issues: rows })}
                   />

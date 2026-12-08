@@ -66,12 +66,13 @@ export const ruleLinkLabels: Record<CiRunRuleReview['rule_status'], string> = {
 export const fetchRunRuleReviews = (
   repo: string,
   day: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  weekly = false
 ) =>
   compassApiFetch<{ items: CiRunRuleReview[] }>(
     `/ci-experience/run-rule-reviews/report?${new URLSearchParams({
       repo,
-      day,
+      [weekly ? 'week' : 'day']: day,
     })}`,
     { signal }
   );

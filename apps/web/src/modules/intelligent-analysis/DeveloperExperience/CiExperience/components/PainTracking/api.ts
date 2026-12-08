@@ -99,7 +99,7 @@ export const saveTracking = async (
     revision: number;
   }
 ) =>
-  readResponse<{ data: TrackingRecord }>(
+  readResponse<{ data: TrackingRecord; scoring_refresh_pending?: boolean }>(
     await fetch(`${endpoint}/actions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

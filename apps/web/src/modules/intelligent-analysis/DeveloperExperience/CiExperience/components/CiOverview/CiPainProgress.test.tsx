@@ -59,6 +59,16 @@ it('shows a retryable trend error while keeping a successfully loaded current sn
   expect(screen.getAllByText('100.0%').length).toBeGreaterThan(0);
 });
 
+it('loads latest-week common issues without enabling the legacy trend query', () => {
+  (useCiPainTrendsQuery as jest.Mock).mockReturnValue({ data: { points: [] } });
+  render(<CiPainProgress issues={[]} reportHref={() => '/report'} weekly />);
+  expect(useCiPainTrendsQuery).toHaveBeenLastCalledWith(false, false);
+  expect(screen.queryByText('周度痛点趋势及闭环率')).not.toBeInTheDocument();
+  expect(screen.queryByText('100.0%')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: '共性问题' }));
+  expect(useCiCommonIssuesQuery).toHaveBeenLastCalledWith(true, 'week');
+});
+
 it('uses the shared overview loading placeholder when switching to common issues', () => {
   (useCiPainTrendsQuery as jest.Mock).mockReturnValue({ data: { points: [] } });
   (useCiCommonIssuesQuery as jest.Mock).mockReturnValue({ isLoading: true });
@@ -149,9 +159,9 @@ it('combines all available common issues across days and keeps each observation 
       reportHref={(repo, day) => `/report/${repo}?day=${day}`}
     />
   );
-  expect(useCiCommonIssuesQuery).toHaveBeenLastCalledWith(false);
+  expect(useCiCommonIssuesQuery).toHaveBeenLastCalledWith(false, undefined);
   fireEvent.click(screen.getByRole('radio', { name: '共性问题' }));
-  expect(useCiCommonIssuesQuery).toHaveBeenLastCalledWith(true);
+  expect(useCiCommonIssuesQuery).toHaveBeenLastCalledWith(true, undefined);
   expect(useCiPainTrendsQuery).toHaveBeenLastCalledWith(false, false);
   const overview = within(screen.getByRole('region', { name: '共性问题总览' }));
   expect(overview.getAllByRole('listitem')).toHaveLength(3);

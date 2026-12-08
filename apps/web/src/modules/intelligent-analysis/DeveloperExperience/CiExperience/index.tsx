@@ -13,7 +13,8 @@ const getDateSelection = (
   report: CiReportPageResponse | undefined,
   requestedPeriod: string | string[] | undefined
 ) => {
-  const loadedPeriod = report?.selected_week ? 'week' : 'day';
+  const loadedPeriod =
+    report?.selected_period ?? (report?.selected_week ? 'week' : 'day');
   const period: CiReportPeriod =
     requestedPeriod === 'week' || requestedPeriod === 'day'
       ? requestedPeriod
@@ -38,20 +39,25 @@ const getDateSelection = (
   return { period, date, dates, options, emptyText };
 };
 
+const readReportRoute = (query: ReturnType<typeof useRouter>['query']) => {
+  const first = (value: string | string[] | undefined) =>
+    Array.isArray(value) ? value[0] : value;
+  const repo = first(query.repo);
+  const day = first(query.day);
+  const week = first(query.week);
+  const period = week ? 'week' : day || query.period === 'day' ? 'day' : 'week';
+  return { repo, period, request: week ? `week:${week}` : day || period };
+};
+
 const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
   const router = useRouter();
   const supportedOrg = !org || org.toLowerCase() === 'cann';
-  const requestedRepo = Array.isArray(router.query.repo)
-    ? router.query.repo[0]
-    : router.query.repo;
+  const route = readReportRoute(router.query);
+  const requestedRepo = route.repo;
   const hasRequestedRepo = requestedRepo !== undefined;
-  const requestedDay =
-    typeof router.query.day === 'string' ? router.query.day : undefined;
-  const requestedWeek =
-    typeof router.query.week === 'string' ? router.query.week : undefined;
   const reportQuery = useCiReportPageQuery(
     requestedRepo,
-    requestedWeek ? `week:${requestedWeek}` : requestedDay || undefined,
+    route.request,
     router.isReady && supportedOrg
   );
   const report = reportQuery.data;
@@ -69,10 +75,7 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
     dates,
     options: dateOptions,
     emptyText: periodEmptyText,
-  } = getDateSelection(
-    report,
-    requestedWeek ? 'week' : requestedDay ? 'day' : router.query.period
-  );
+  } = getDateSelection(report, route.period);
 
   const handleRepoChange = useCallback(
     (next: CiRepoKey) => {
@@ -101,6 +104,9 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
           pathname: router.pathname,
           query: {
             ...router.query,
+            repo:
+              requestedRepo ??
+              (availableRepo ? repoKeyToQuery(availableRepo) : undefined),
             day: nextPeriod === 'day' ? nextDate : undefined,
             week: nextPeriod === 'week' ? nextDate : undefined,
             period: nextDate ? undefined : nextPeriod,
@@ -110,7 +116,7 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
         { shallow: true }
       );
     },
-    [router]
+    [router, requestedRepo, availableRepo]
   );
 
   const error = supportedOrg ? reportQuery.error : null;
@@ -168,6 +174,10 @@ const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
             repo={availableRepo}
             day={selectedDate}
             week={week ?? undefined}
+            reportRevision={
+              report?.can_manage_pains ? report.report_revision : undefined
+            }
+            onTrackingChanged={reportQuery.refreshAfterTracking}
             org={data.org || org}
           />
         )}
