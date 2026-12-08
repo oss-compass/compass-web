@@ -2,7 +2,7 @@ import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges'
 import { useCiRepositoryUrl } from '../../repository';
 import { getCiMetricDefinition } from '../../metricDescriptions';
 import CiMetricPopover from '../CiMetricPopover';
-import CiEvidenceMarkdown from '../CiEvidenceMarkdown';
+import CiPainDetails from '../CiPainDetails';
 import {
   getPainGuideItem,
   getPainLevelFromScore,
@@ -37,7 +37,6 @@ import type {
 } from '../../types';
 import {
   formatRunLabel,
-  getProblemRecommendations,
   isCiScore,
   problemKey,
   prURL,
@@ -436,8 +435,6 @@ const responsiblePartyTagClasses = new Map([
   ['待确认', neutralPainTagClass],
   ['—', neutralPainTagClass],
 ]);
-const painDetailSectionClass = 'text-sm leading-relaxed text-slate-600';
-const painDetailHeadingClass = 'font-semibold text-slate-700';
 
 /** 段内单个问题卡（对齐 Issue StagePainCard：可展开、rose 主题、内嵌 run×PR 表） */
 const StageProblem: React.FC<{
@@ -448,9 +445,8 @@ const StageProblem: React.FC<{
   highlighted?: boolean;
 }> = ({ problem, responsibleParty, defaultOpen, highlighted }) => {
   const repositoryUrl = useCiRepositoryUrl();
-  const { root, impact } = problem;
+  const { impact } = problem;
   const runs = problem.runs ?? [];
-  const recommendations = getProblemRecommendations(problem);
   const [openOverride, setOpen] = useState<boolean>();
   const open = openOverride ?? defaultOpen;
   const toggleOpen = () => setOpen(!open);
@@ -527,61 +523,7 @@ const StageProblem: React.FC<{
 
       {open ? (
         <div className="border-t border-slate-200 px-4 py-4">
-          <section aria-label="根因分析" className={painDetailSectionClass}>
-            <h5 className={painDetailHeadingClass}>根因分析</h5>
-            <p className="mt-1 whitespace-pre-wrap">
-              {root.cause || '未提供根因分析。'}
-            </p>
-            {root.guess ? (
-              <p className="mt-2">
-                <b className="font-semibold text-slate-700">推测(未核)</b>：
-                {root.guess}
-              </p>
-            ) : null}
-          </section>
-
-          <section
-            aria-label="已核证据"
-            className={`mt-3 ${painDetailSectionClass}`}
-          >
-            <h5 className={painDetailHeadingClass}>已核证据</h5>
-            {root.evidence?.length ? (
-              <ul className="mt-1 list-disc pl-5">
-                {root.evidence.map((evidence, index) => (
-                  <li key={index}>
-                    <CiEvidenceMarkdown evidence={evidence} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>未提供已核证据。</p>
-            )}
-          </section>
-
-          <section
-            aria-label="建议"
-            className={`mt-3 ${painDetailSectionClass}`}
-          >
-            <h5 className={painDetailHeadingClass}>建议</h5>
-            {recommendations.length ? (
-              <ol className="mt-1 list-decimal space-y-1 pl-5">
-                {recommendations.map(({ action, executor }, index) => (
-                  <li key={index}>
-                    <span className="whitespace-pre-wrap break-words">
-                      {action}
-                    </span>
-                    {executor ? (
-                      <span className="ml-2 text-xs text-slate-500">
-                        执行方：{executor}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p>未提供建议。</p>
-            )}
-          </section>
+          <CiPainDetails problem={problem} />
 
           {runs.length ? (
             <div className="mt-3">

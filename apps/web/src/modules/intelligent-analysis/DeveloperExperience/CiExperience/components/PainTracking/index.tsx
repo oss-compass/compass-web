@@ -31,7 +31,7 @@ import {
 } from 'antd';
 import type { CiDimKey, CiPri, CiProblem, CiRepoKey } from '../../types';
 import { DIM_NAME, getProblemRecommendations } from '../../helpers';
-import CiEvidenceMarkdown from '../CiEvidenceMarkdown';
+import CiPainDetails from '../CiPainDetails';
 import PainHandlingPanel, { OperatorField } from './PainHandlingPanel';
 import RunReviewTable, { usePainRunReviews } from './RunReviewTable';
 import ResponsiblePartyField from './ResponsiblePartyField';
@@ -191,7 +191,6 @@ const PainInformation: React.FC<{
   responsiblePartyField: React.ReactNode;
 }> = ({ problem, responsiblePartyField }) => {
   const headingId = useId();
-  const recommendations = getProblemRecommendations(problem);
   return (
     <section
       aria-labelledby={headingId}
@@ -209,36 +208,10 @@ const PainInformation: React.FC<{
         className="mt-2.5 rounded-lg border border-rose-100 bg-white/70 px-3 py-1.5 text-sm leading-6"
       >
         <summary className="cursor-pointer rounded font-medium text-slate-700">
-          报告判断依据
+          详情
         </summary>
-        <div className="mt-2 space-y-2 break-words border-t border-rose-100 pt-2 text-slate-600">
-          <p>原报告归因：{problem.owner || '待确认'}</p>
-          <p className="whitespace-pre-wrap">
-            {problem.root.cause || '原因待确认'}
-          </p>
-          {problem.root.evidence?.length ? (
-            <ul className="list-disc space-y-1 pl-5">
-              {problem.root.evidence.map((item, index) => (
-                <li key={index}>
-                  <CiEvidenceMarkdown evidence={item} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {problem.root.guess ? <p>未确认推测：{problem.root.guess}</p> : null}
-          {recommendations.length ? (
-            <div>
-              <p>建议</p>
-              <ol className="list-decimal space-y-1 pl-5">
-                {recommendations.map(({ action, executor }, index) => (
-                  <li key={index}>
-                    {action}
-                    {executor ? ` · 执行方：${executor}` : ''}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
+        <div className="mt-2 break-words border-t border-rose-100 pt-2">
+          <CiPainDetails problem={problem} />
         </div>
       </details>
     </section>

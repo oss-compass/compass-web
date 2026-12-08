@@ -621,7 +621,7 @@ it('shows a one-line metric description and opens the full definition on hover a
     expect(screen.getByText(description, { selector: 'dd' })).toBeVisible()
   );
   expect(
-    screen.getByText('本阶段全车道失败 Run 数 ÷ 触达本阶段的 Run 数 × 100%')
+    screen.getByText('本阶段失败 Run 数 ÷ 触达本阶段的 Run 数 × 100%')
   ).toBeVisible();
   expect(screen.getByText('本条日报展示的是失败次数。')).toBeVisible();
   fireEvent.mouseLeave(failureCard);

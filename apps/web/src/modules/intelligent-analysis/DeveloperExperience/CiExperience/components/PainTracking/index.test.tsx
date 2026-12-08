@@ -196,16 +196,22 @@ const openModal = async () => {
     })[0]
   );
 };
-it('shows legacy and structured evidence in the pain management dialog', async () => {
+it('shows the report root cause, verified evidence and recommendations in the pain management dialog', async () => {
   const reportProblem: CiProblem = {
     ...problem,
     root: {
       ...problem.root,
+      cause: '构建镜像缺少编译依赖。',
+      guess: '镜像更新时可能漏装依赖。',
       evidence: [
         '历史证据文本',
         { step: '编译', line: 42, text: '缺少构建依赖' },
       ],
     },
+    recommendations: [
+      { action: '在构建镜像中补齐依赖。', executor: 'CI 维护者' },
+      { action: '增加依赖预检。' },
+    ],
   };
   render(page(scope.day, [reportProblem]));
   await openModal();
@@ -219,9 +225,26 @@ it('shows legacy and structured evidence in the pain management dialog', async (
       `${scope.org} / ${scope.repo} · ${scope.day} · ${scope.workflow}`
     )
   ).not.toBeInTheDocument();
-  expect(modal.getByText('历史证据文本')).toBeInTheDocument();
-  expect(modal.getByText('编译 · L42：')).toBeInTheDocument();
-  expect(modal.getByText('缺少构建依赖')).toBeInTheDocument();
+  expect(information.getByText('详情')).toBeInTheDocument();
+  expect(
+    information
+      .getAllByRole('heading', { level: 5 })
+      .map((heading) => heading.textContent)
+  ).toEqual(['根因分析', '已核证据', '建议']);
+  const rootCause = information.getByRole('region', { name: '根因分析' });
+  expect(rootCause).toHaveTextContent('构建镜像缺少编译依赖。');
+  expect(rootCause).toHaveTextContent('推测(未核)：镜像更新时可能漏装依赖。');
+  const evidence = within(
+    information.getByRole('region', { name: '已核证据' })
+  );
+  expect(evidence.getByText('历史证据文本')).toBeInTheDocument();
+  expect(evidence.getByText('编译 · L42：')).toBeInTheDocument();
+  expect(evidence.getByText('缺少构建依赖')).toBeInTheDocument();
+  const advice = within(information.getByRole('region', { name: '建议' }));
+  expect(advice.getAllByRole('listitem')).toHaveLength(2);
+  expect(advice.getByText('在构建镜像中补齐依赖。')).toBeInTheDocument();
+  expect(advice.getByText('执行方：CI 维护者')).toBeInTheDocument();
+  expect(advice.getByText('增加依赖预检。')).toBeInTheDocument();
 });
 
 it('changes the responsible party before the rule reviews are complete', async () => {
@@ -453,6 +476,15 @@ it('enters automatic observation on confirmation and displays the refreshed repa
   mockedSave.mockResolvedValueOnce({ data: { ...confirmed, observation } });
   render(page());
   await openModal();
+  expect(screen.getByRole('region', { name: '根因分析' })).toHaveTextContent(
+    '未提供根因分析。'
+  );
+  expect(screen.getByRole('region', { name: '已核证据' })).toHaveTextContent(
+    '未提供已核证据。'
+  );
+  expect(screen.getByRole('region', { name: '建议' })).toHaveTextContent(
+    '未提供建议。'
+  );
   expect(
     screen.queryByRole('button', { name: '重跑（暂未开放）' })
   ).not.toBeInTheDocument();

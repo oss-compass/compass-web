@@ -301,9 +301,7 @@ it('opens the shared current scoring rules for a historical report', () => {
   expect(within(dialog).getByText('95–100')).toBeInTheDocument();
   expect(within(dialog).getByText('阶段失败率')).toBeInTheDocument();
   expect(
-    within(dialog).getByText(
-      '本阶段全车道失败 Run 数 ÷ 触达本阶段的 Run 数 × 100%'
-    )
+    within(dialog).getByText('本阶段失败 Run 数 ÷ 触达本阶段的 Run 数 × 100%')
   ).toBeInTheDocument();
   expect(within(dialog).getByText('覆盖率百分数')).toBeInTheDocument();
   expect(
