@@ -1,9 +1,7 @@
 import React from 'react';
-// import { GetServerSideProps } from 'next';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import { Empty } from 'antd';
-// import getLocalesFile from '@common/utils/getLocalesFile';
 
 const UserJourney = dynamic(
   () => import('@modules/intelligent-analysis/UserJourney'),
@@ -15,15 +13,6 @@ const UserJourney = dynamic(
     ),
   }
 );
-// 暂时不需要国际化
-// export const getServerSideProps: GetServerSideProps = async ({ req }) => {
-//   return {
-//     props: {
-//       ...(await getLocalesFile(req.cookies, ['home', 'intelligent_analysis'])),
-//     },
-//   };
-// };
-
 const CommunityExperiencePage: React.FC = () => {
   const router = useRouter();
   const { soc } = router.query;

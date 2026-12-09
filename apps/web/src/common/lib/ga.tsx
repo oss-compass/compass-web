@@ -2,10 +2,11 @@ import * as React from 'react';
 import Script from 'next/script';
 import { useRouter } from 'next/router';
 import { isDev } from '@common/constant';
+import { isCommunityExperiencePath } from '@common/utils/communityExperienceRoutes';
 
 // https://developers.google.com/analytics/devguides/collection/gtagjs/pages
 export const pageview = (url: string, id?: string) => {
-  if (!window.gtag) {
+  if (!window.gtag || isCommunityExperiencePath(url)) {
     return;
   }
 
@@ -81,12 +82,40 @@ export const useAppGA = (gaTrackingId: string) => {
   const router = useRouter();
 
   React.useEffect(() => {
+    let restoreTracking: (() => void) | undefined;
+    const updateConsent = (url: string) => {
+      if (!isCommunityExperiencePath(url)) {
+        restoreTracking?.();
+        restoreTracking = undefined;
+        return;
+      }
+      const id = gaTrackingId || window._gaTrackingId;
+      if (!id || restoreTracking) return;
+      const key = `ga-disable-${id}`;
+      const previous = Object.getOwnPropertyDescriptor(window, key);
+      restoreTracking = () => {
+        if (previous) Object.defineProperty(window, key, previous);
+        else Reflect.deleteProperty(window, key);
+      };
+      Object.assign(window, { [key]: true });
+    };
     const handleRouteChange = (url: string) => {
+      updateConsent(url);
       pageview(url, gaTrackingId);
     };
+    const pauseBeforeExperience = (url: string) => {
+      if (isCommunityExperiencePath(url)) updateConsent(url);
+    };
+    const restoreConsent = () => updateConsent(window.location.pathname);
+    restoreConsent();
+    router.events.on('routeChangeStart', pauseBeforeExperience);
+    router.events.on('routeChangeError', restoreConsent);
     router.events.on('routeChangeComplete', handleRouteChange);
     return () => {
+      router.events.off('routeChangeStart', pauseBeforeExperience);
+      router.events.off('routeChangeError', restoreConsent);
       router.events.off('routeChangeComplete', handleRouteChange);
+      restoreTracking?.();
     };
   }, [gaTrackingId, router.events]);
 };

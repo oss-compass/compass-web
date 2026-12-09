@@ -29,6 +29,7 @@ const ExperienceBackLink: React.FC<ExperienceBackLinkProps> = ({
 }) => (
   <span className="inline-flex flex-shrink-0 items-center gap-3">
     <Link
+      prefetch={false}
       href={`${buildExperienceOverviewHref({ org })}${
         module ? `?module=${module}` : ''
       }`}

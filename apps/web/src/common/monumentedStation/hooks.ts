@@ -3,13 +3,7 @@ import { useRouter } from 'next/router';
 import { useUserInfo } from '@modules/auth/useUserInfo';
 import TrackingManager from './TrackingManager';
 import { ModuleActionConfig } from './types';
-
-// 这些路径下不需要埋点追踪
-const TRACKING_EXCLUDED_PATHS = ['/intelligent-analysis/community-experience'];
-
-function isTrackingExcluded(path: string): boolean {
-  return TRACKING_EXCLUDED_PATHS.some((prefix) => path.startsWith(prefix));
-}
+import { isCommunityExperiencePath } from '@common/utils/communityExperienceRoutes';
 
 /**
  * 路由变化埋点Hook
@@ -22,7 +16,7 @@ export function useRouteTracking() {
 
   useEffect(() => {
     const handleRouteChange = (url: string) => {
-      if (isTrackingExcluded(url)) return;
+      if (isCommunityExperiencePath(url)) return;
       trackingManager.onRouteChange(url);
     };
 
@@ -35,7 +29,7 @@ export function useRouteTracking() {
       }
 
       // 初始化当前路由（排除路径不追踪）
-      if (!isTrackingExcluded(router.asPath)) {
+      if (!isCommunityExperiencePath(router.asPath)) {
         trackingManager.onRouteChange(router.asPath);
       }
       initializedRef.current = true;

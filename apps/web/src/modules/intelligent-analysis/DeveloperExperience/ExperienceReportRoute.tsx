@@ -1,6 +1,7 @@
 import React from 'react';
 import dynamic from 'next/dynamic';
 import type { ExperienceType } from './experienceModules';
+import { useIssueReportData } from './IssueContribution/useIssueReportData';
 
 type ExperienceModulePageProps = {
   org?: string;
@@ -25,10 +26,14 @@ const CommunityOnboarding = dynamic<ExperienceModulePageProps>(
   () => import('./CommunityOnboarding'),
   { ssr: false, loading }
 );
-const IssueContribution = dynamic<ExperienceModulePageProps>(
-  () => import('./IssueContribution'),
-  { ssr: false, loading }
-);
+const IssueContribution = dynamic(() => import('./IssueContribution'), {
+  ssr: false,
+  loading,
+});
+const IssueReportEntry: React.FC<ExperienceModulePageProps> = ({ org }) => {
+  const reportState = useIssueReportData(org);
+  return <IssueContribution org={org} reportState={reportState} />;
+};
 const CiExperience = dynamic<ExperienceModulePageProps>(
   () => import('./CiExperience'),
   { ssr: false, loading }
@@ -39,7 +44,7 @@ const EXPERIENCE_REPORT_COMPONENTS: Record<
   React.ComponentType<ExperienceModulePageProps>
 > = {
   'community-onboarding': CommunityOnboarding,
-  'issue-contribution': IssueContribution,
+  'issue-contribution': IssueReportEntry,
   'ci-experience': CiExperience,
 };
 

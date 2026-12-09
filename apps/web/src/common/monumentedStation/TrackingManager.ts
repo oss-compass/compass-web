@@ -1,5 +1,6 @@
 import { TrackingEvent, ModuleActionConfig } from './types';
 import { getDeviceInfo } from './utils';
+import { isCommunityExperiencePath } from '@common/utils/communityExperienceRoutes';
 
 /**
  * 埋点管理器 - 负责统一管理所有埋点事件的收集和上报
@@ -15,11 +16,11 @@ class TrackingManager {
   private reportQueue: TrackingEvent[] = [];
   private isReporting: boolean = false;
   private reportTimer?: NodeJS.Timeout;
+  private removeEventListeners?: () => void;
   private lastModuleStayReportTime: number = 0;
 
   private constructor() {
     this.sessionStartTime = Date.now();
-    this.initEventListeners();
   }
 
   public static getInstance(): TrackingManager {
@@ -67,8 +68,7 @@ class TrackingManager {
    * 初始化埋点管理器
    */
   public init() {
-    // 初始化已在构造函数中完成，这里可以进行额外的初始化逻辑
-    console.log('initialized');
+    if (!this.removeEventListeners) this.initEventListeners();
   }
 
   /**
@@ -82,7 +82,7 @@ class TrackingManager {
    * 初始化事件监听器
    */
   private initEventListeners() {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || this.isCommunityExperience()) return;
 
     // 页面卸载标志，防止重复上报
     let isUnloading = false;
@@ -115,6 +115,11 @@ class TrackingManager {
     window.addEventListener('beforeunload', handleBeforeUnload);
     window.addEventListener('pagehide', handleBeforeUnload);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    this.removeEventListeners = () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleBeforeUnload);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
 
     // 定期上报数据（每 30 秒）
     this.reportTimer = setInterval(() => {
@@ -290,6 +295,7 @@ class TrackingManager {
    * 上报模块核心功能点击事件
    */
   public reportModuleAction(module: string, type: string, content?: any) {
+    if (this.isCommunityExperience()) return;
     const event = this.createEvent(
       'module_click',
       {
@@ -347,7 +353,12 @@ class TrackingManager {
    * 批量上报事件
    */
   private async flushReports() {
-    if (this.reportQueue.length === 0 || this.isReporting) return;
+    if (
+      this.reportQueue.length === 0 ||
+      this.isReporting ||
+      this.isCommunityExperience()
+    )
+      return;
 
     // 开发环境下不上传埋点数据
     if (this.isDevelopment()) {
@@ -418,7 +429,7 @@ class TrackingManager {
    * 埋点事件上报函数
    */
   public trackEvent(config: ModuleActionConfig): void {
-    if (typeof window === 'undefined') {
+    if (typeof window === 'undefined' || this.isCommunityExperience()) {
       return;
     }
 
@@ -442,10 +453,26 @@ class TrackingManager {
    * 销毁管理器
    */
   public destroy() {
+    // Finish the previous site visit without sending requests on the experience page.
+    if (this.isCommunityExperience()) this.reportModuleStay();
+    this.removeEventListeners?.();
+    this.removeEventListeners = undefined;
     if (this.reportTimer) {
       clearInterval(this.reportTimer);
+      this.reportTimer = undefined;
     }
+    this.currentPagePath = '';
+    this.currentModule = '';
+    this.moduleStartTime = 0;
+    this.lastModuleStayReportTime = 0;
     this.flushReports();
+  }
+
+  private isCommunityExperience(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      isCommunityExperiencePath(window.location.pathname)
+    );
   }
 }
 

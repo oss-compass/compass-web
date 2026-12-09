@@ -1,7 +1,8 @@
 import React, { type ReactNode, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Modal, Popover } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
-import IssueScoreRulePanel from './IssueScoreRulePanel';
+const IssueScoreRulePanel = dynamic(() => import('./IssueScoreRulePanel'));
 
 type IssueScoreRulePopoverTriggerProps = {
   className?: string;

@@ -1,36 +1,33 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Empty, Spin } from 'antd';
 import toast from 'react-hot-toast';
 import { useRouter } from 'next/router';
 import { OVERVIEW_COLOR_VARIABLES } from '../../UserJourney/OverviewDashboard/theme';
-import {
-  fetchIssuePainTrackings,
-  fetchIssueReportData,
-  postIssuePainTrackingAction,
-} from './data';
+import { fetchIssuePainTrackings, postIssuePainTrackingAction } from './data';
 import type {
   IssuePainTracking,
   IssuePainTrackingActionPayload,
   IssuePainTrackingResponse,
   IssueReportCatalogRecord,
-  IssueReportRecord,
 } from './types';
 import { getTrackingStatusMeta } from './components/PainTrackingModal/constants';
 import ExperienceBackLink from '../components/ExperienceBackLink';
 import IssueReportControls from './components/IssueReportControls';
 import IssueReportOverview from './components/IssueReportOverview';
-import IssueExperiencePath from './components/IssueExperiencePath';
-import IssueScoreOverview from './components/IssueScoreOverview';
 import DeferredReportSection from '../components/DeferredReportSection';
+import type { useIssueReportData } from './useIssueReportData';
+import dynamic from 'next/dynamic';
 
-type IssueContributionProps = {
+const IssueScoreOverview = dynamic(
+  () => import('./components/IssueScoreOverview')
+);
+const IssueExperiencePath = dynamic(
+  () => import('./components/IssueExperiencePath')
+);
+
+export type IssueContributionProps = {
   org?: string;
+  reportState: ReturnType<typeof useIssueReportData>;
 };
 
 const getSingleQueryValue = (value: string | string[] | undefined) =>
@@ -55,98 +52,38 @@ const toUniqueOptions = <T extends string>(
   );
 };
 
-const IssueContribution: React.FC<IssueContributionProps> = ({ org }) => {
+const IssueContribution: React.FC<IssueContributionProps> = ({
+  org,
+  reportState,
+}) => {
   const router = useRouter();
-  const requestedPlatform = getSingleQueryValue(router.query.platform);
-  const requestedCommunity = getSingleQueryValue(router.query.repo);
-  const requestedPeriod = getSingleQueryValue(router.query.period);
-  const requestedVersion = getSingleQueryValue(router.query.version);
   const requestedStage = getSingleQueryValue(router.query.stage);
   const requestedPain = getSingleQueryValue(router.query.pain);
-  const [catalog, setCatalog] = useState<IssueReportCatalogRecord[]>([]);
-  const [report, setReport] = useState<IssueReportRecord | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [activeStageId, setActiveStageId] = useState('');
-  const [painTrackings, setPainTrackings] =
-    useState<IssuePainTrackingResponse | null>(null);
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const loadedReportKey = useRef<string | null>(null);
-  const loadedTrackingKey = useRef<string | null>(null);
-  const stageSelectionKey = useRef<string | null>(null);
-  const handleRerunApplied = useCallback(
-    () => setRefreshVersion((value) => value + 1),
-    []
-  );
-
-  useEffect(() => {
-    if (!router.isReady) return;
-
-    const controller = new AbortController();
-    const requestKey = JSON.stringify([
-      org,
-      requestedPlatform,
-      requestedCommunity,
-      requestedPeriod,
-      requestedVersion,
-    ]);
-    const backgroundRefresh = loadedReportKey.current === requestKey;
-    if (!backgroundRefresh) {
-      loadedReportKey.current = null;
-      setLoading(true);
-      setReport(null);
-    }
-    setLoadError(false);
-
-    void fetchIssueReportData(
-      {
-        org,
-        platform: requestedPlatform,
-        community: requestedCommunity,
-        period: requestedPeriod,
-        version: requestedVersion,
-      },
-      controller.signal
-    )
-      .then((response) => {
-        if (controller.signal.aborted) return;
-        loadedReportKey.current = requestKey;
-        if (!backgroundRefresh) {
-          setActiveStageId(
-            response.report?.data.report_context.stages.find(
-              (stage) => !stage.is_lens
-            )?.id ?? ''
-          );
-        }
-        setCatalog(response.catalog);
-        setReport(response.report);
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        if (error instanceof DOMException && error.name === 'AbortError')
-          return;
-        if (backgroundRefresh) {
-          toast.error('操作已保存，但报告数据刷新失败，请稍后重试');
-          return;
-        }
-        setCatalog([]);
-        setReport(null);
-        setLoadError(true);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [
-    org,
+  const {
+    catalog,
+    report,
+    loading,
+    loadError,
+    initialStageId,
+    refreshVersion,
+    refresh,
+    requestedPlatform,
     requestedCommunity,
     requestedPeriod,
-    requestedPlatform,
     requestedVersion,
-    router.isReady,
-    refreshVersion,
-  ]);
+    takeInitialTracking,
+  } = reportState;
+  const [activeStageId, setActiveStageId] = useState(initialStageId);
+  const [painTrackings, setPainTrackings] =
+    useState<IssuePainTrackingResponse | null>(null);
+  const loadedTrackingKey = useRef<string | null>(null);
+  const stageSelectionKey = useRef<string | null>(null);
+  const handleRerunApplied = refresh;
+  const {
+    community: trackingCommunity,
+    period: trackingPeriod,
+    key: trackingReportKey,
+  } = report ?? {};
 
   useEffect(() => {
     const nextVisibleStages = report?.data.report_context.stages.filter(
@@ -164,34 +101,42 @@ const IssueContribution: React.FC<IssueContributionProps> = ({ org }) => {
           ? nextVisibleStages?.find((stage) => stage.id === current)?.id
           : undefined) ??
         requestedVisibleStage?.id ??
-        nextVisibleStages?.find((stage) => stage.id === current)?.id ??
+        nextVisibleStages?.find((stage) => stage.id === initialStageId)?.id ??
         nextVisibleStages?.[0]?.id ??
         ''
     );
-  }, [report, requestedStage]);
+  }, [report, requestedStage, initialStageId]);
 
   useEffect(() => {
-    if (!report?.community || !report.period) {
+    if (!trackingCommunity || !trackingPeriod || !trackingReportKey) {
       loadedTrackingKey.current = null;
       setPainTrackings(null);
       return;
     }
     const controller = new AbortController();
-    const requestKey = `${report.community}#${report.period}`;
-    const backgroundRefresh = loadedTrackingKey.current === requestKey;
+    const backgroundRefresh = loadedTrackingKey.current === trackingReportKey;
     if (!backgroundRefresh) {
       loadedTrackingKey.current = null;
       setPainTrackings(null);
     }
-    void fetchIssuePainTrackings(
-      report.community,
-      report.period,
-      controller.signal,
-      report.key
-    )
+    const load = () =>
+      fetchIssuePainTrackings(
+        trackingCommunity,
+        trackingPeriod,
+        controller.signal,
+        trackingReportKey
+      );
+    const initial = takeInitialTracking(trackingReportKey);
+    const request = initial
+      ? initial.then((response) => {
+          if (!response && !controller.signal.aborted) return load();
+          return response;
+        })
+      : load();
+    void request
       .then((response) => {
-        if (controller.signal.aborted) return;
-        loadedTrackingKey.current = requestKey;
+        if (controller.signal.aborted || !response) return;
+        loadedTrackingKey.current = trackingReportKey;
         setPainTrackings(response);
       })
       .catch((error: unknown) => {
@@ -201,7 +146,13 @@ const IssueContribution: React.FC<IssueContributionProps> = ({ org }) => {
         if (!backgroundRefresh) setPainTrackings(null);
       });
     return () => controller.abort();
-  }, [report?.community, report?.period, report?.key, refreshVersion]);
+  }, [
+    trackingCommunity,
+    trackingPeriod,
+    trackingReportKey,
+    refreshVersion,
+    takeInitialTracking,
+  ]);
 
   const trackingByPain = useMemo(() => {
     const itemMap = new Map(
@@ -316,7 +267,7 @@ const IssueContribution: React.FC<IssueContributionProps> = ({ org }) => {
           'rollback_to_pending',
         ].includes(payload.type)
       ) {
-        setRefreshVersion((current) => current + 1);
+        refresh();
       }
       return response.data;
     } catch (error) {

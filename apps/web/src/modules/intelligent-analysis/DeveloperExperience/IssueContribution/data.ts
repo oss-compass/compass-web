@@ -20,6 +20,7 @@ import type {
 } from './types';
 import { getHighestPainIssuePriority } from './issuePriority';
 import { resolveIssueUrl } from './issueUrl';
+import { requestIssueReport } from './reportRequest';
 
 /**
  * 报告数据已入库 cogito-backend（ES），此处直连后端 API。
@@ -38,7 +39,6 @@ const USER_JOURNEY_PREFIX =
 
 const API_PREFIX = `${USER_JOURNEY_PREFIX}/issue-experience`;
 
-const REPORT_API_PATH = `${API_PREFIX}/reports`;
 const OVERVIEW_API_PATH = `${API_PREFIX}/overview`;
 const OVERVIEW_V2_API_PATH = `${OVERVIEW_API_PATH}/v2`;
 const TOP_PAINS_API_PATH = `${API_PREFIX}/overview/top-pains`;
@@ -119,14 +119,7 @@ export const fetchIssueReportData = async (
   filters: IssueReportFilters,
   signal?: AbortSignal
 ): Promise<IssueReportApiResponse> => {
-  const search = new URLSearchParams();
-  Object.entries(filters).forEach(([key, value]) => {
-    if (value) search.set(key, value);
-  });
-
-  const query = search.toString();
-  const base = `${getApiBase()}${REPORT_API_PATH}`;
-  const response = await fetch(query ? `${base}?${query}` : base, { signal });
+  const response = await requestIssueReport(filters, signal);
 
   if (!response.ok) {
     throw new Error(`Issue report request failed: ${response.status}`);

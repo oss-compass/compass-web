@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   ArrowRightOutlined,
   DownOutlined,
@@ -22,17 +23,29 @@ import type {
   IssueScoreRowStageDetail,
 } from '../types';
 import { IssuePainTrackingStatus } from '../types';
-import PainTrackingModal, {
+import {
   TrackingActionButton,
   TrackingProgress,
-} from './PainTrackingModal';
+} from './PainTrackingModal/components';
+import type { PainTrackingModalProps } from './PainTrackingModal/types';
 import HintIcon from './HintIcon';
 import OperationGuide from '../../components/OperationGuide';
-import PainIssueTable from './PainIssueTable';
+import DeferredReportSection from '../../components/DeferredReportSection';
 import IssueExportButton from './IssueExportButton';
 import { exportIssueScores, exportPainIssues } from '../issueExport';
 import PainIssuePriorityFilter from './PainIssuePriorityFilter';
 import IssueStageDirectory from './IssueStageDirectory';
+
+const PainTrackingModal = dynamic(() => import('./PainTrackingModal'));
+const PainIssueTable = dynamic(() => import('./PainIssueTable'));
+
+const LazyPainTrackingModal: React.FC<PainTrackingModalProps> = (props) => {
+  const [visited, setVisited] = useState(false);
+  useEffect(() => {
+    if (props.open) setVisited(true);
+  }, [props.open]);
+  return props.open || visited ? <PainTrackingModal {...props} /> : null;
+};
 
 type IssueExperiencePathProps = {
   projectName: string;
@@ -583,16 +596,20 @@ const StagePainCard: React.FC<{
                   }
                 />
               </div>
-              <PainIssueTable
-                issues={filteredIssues}
-                tracking={efficiencyOnly ? undefined : tracking}
-              />
+              <DeferredReportSection
+                anchorId={`pain-issues-${pain.stage_id}-${pain.id}`}
+              >
+                <PainIssueTable
+                  issues={filteredIssues}
+                  tracking={efficiencyOnly ? undefined : tracking}
+                />
+              </DeferredReportSection>
             </div>
           ) : null}
         </div>
       ) : null}
       {!efficiencyOnly && tracking && onTrackingAction ? (
-        <PainTrackingModal
+        <LazyPainTrackingModal
           open={trackingModalOpen}
           pain={pain}
           tracking={tracking}

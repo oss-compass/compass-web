@@ -1,20 +1,19 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
 import App, { AppContext, AppProps } from 'next/app';
-import { appWithTranslation } from 'next-i18next';
 import { Toaster } from 'react-hot-toast';
-import i18nextConfig from '../../next-i18next.config.js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import UserInfoFetcher from '@modules/auth/UserInfoFetcher';
+import AppTranslation from '@common/components/AppTranslation';
 import CommunityExperienceButtonStyles from '@common/components/CommunityExperienceButtonStyles';
+import SiteTracking from '@common/components/SiteTracking';
 import { useAppGA, GAScripts } from '@common/lib/ga';
 import { browserLanguageDetectorAndReload } from '@common/utils/getLocale';
 import {
-  TrackingManager,
-  useRouteTracking,
-  useUserTracking,
-} from '@common/monumentedStation';
+  isCommunityExperiencePath,
+  isStandaloneExperiencePath,
+} from '@common/utils/communityExperienceRoutes';
+import UserInfoFetcher from '@modules/auth/UserInfoFetcher';
 
 import '../styles/globals.scss';
 
@@ -37,18 +36,17 @@ type TProps = AppProps & {
   gaTrackingId: string;
 };
 
-function MyApp({
-  Component,
-  pageProps: { session, ...pageProps },
-  gaTrackingId,
-}: TProps) {
+function CompassApp(props: TProps) {
+  const {
+    Component,
+    pageProps: { session, ...pageProps },
+    gaTrackingId,
+    router,
+  } = props;
+  const communityExperience = isCommunityExperiencePath(router.pathname);
+  const standaloneExperience = isStandaloneExperiencePath(router.pathname);
+
   useAppGA(gaTrackingId);
-
-  // 初始化用户信息埋点追踪（必须在路由追踪之前）
-  useUserTracking();
-
-  // 初始化埋点路由追踪
-  useRouteTracking();
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -62,22 +60,21 @@ function MyApp({
       })
   );
 
+  const checkedSiteLocale = useRef(false);
   useEffect(() => {
+    if (communityExperience || checkedSiteLocale.current) return;
+    checkedSiteLocale.current = true;
     browserLanguageDetectorAndReload();
-    console.table?.({
-      APP_NAME: 'compass-web',
-      GIT_COMMIT: process.env.NEXT_PUBLIC_GIT_COMMIT || 'unknown',
+  }, [communityExperience]);
+
+  useEffect(() => {
+    if (!standaloneExperience) return;
+    // Pages Router can overwrite the document language when it resolves the URL.
+    const frame = requestAnimationFrame(() => {
+      document.documentElement.lang = 'zh';
     });
-
-    // 初始化埋点管理器
-    const trackingManager = TrackingManager.getInstance();
-    trackingManager.init();
-
-    // 页面卸载时清理
-    return () => {
-      trackingManager.destroy();
-    };
-  }, []);
+    return () => cancelAnimationFrame(frame);
+  }, [standaloneExperience, router.asPath, router.isReady]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -95,7 +92,12 @@ function MyApp({
         />
         <link rel="shortcut icon" href="/favicon.ico" />
       </Head>
-      <GAScripts id={gaTrackingId} />
+      {communityExperience ? null : (
+        <>
+          <SiteTracking />
+          <GAScripts id={gaTrackingId} />
+        </>
+      )}
       <NextNProgress
         startPosition={0.15}
         color="#3A5BEF"
@@ -112,15 +114,21 @@ function MyApp({
         //   },
         // }}
       />
-      <UserInfoFetcher />
+      {standaloneExperience ? null : <UserInfoFetcher />}
       <CommunityExperienceButtonStyles />
-      <Component {...pageProps} />
+      {standaloneExperience ? (
+        <Component {...pageProps} />
+      ) : (
+        <AppTranslation {...props}>
+          <Component {...pageProps} />
+        </AppTranslation>
+      )}
       <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>
   );
 }
 
-MyApp.getInitialProps = async (context: AppContext) => {
+CompassApp.getInitialProps = async (context: AppContext) => {
   const initialProps = await App.getInitialProps(context);
 
   // most projects use NEXT_PUBLIC_ prefix for Google Analytics id env
@@ -130,4 +138,4 @@ MyApp.getInitialProps = async (context: AppContext) => {
   return { ...initialProps, gaTrackingId: gaId };
 };
 
-export default appWithTranslation(MyApp, i18nextConfig);
+export default CompassApp;
