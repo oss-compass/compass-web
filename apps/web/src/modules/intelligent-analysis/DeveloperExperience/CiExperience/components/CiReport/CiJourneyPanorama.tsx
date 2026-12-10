@@ -15,6 +15,7 @@ import {
   AppstoreOutlined,
   ArrowRightOutlined,
   CheckCircleFilled,
+  CloseOutlined,
   CodeOutlined,
   CommentOutlined,
   DownOutlined,
@@ -27,7 +28,7 @@ import {
   SmileFilled,
   ToolOutlined,
 } from '@ant-design/icons';
-import { Card, Checkbox, Modal, Popover, Tooltip } from 'antd';
+import { Card, Modal, Popover, Tooltip } from 'antd';
 import type {
   CiJourneyFocus,
   CiJourneyProblem,
@@ -60,6 +61,7 @@ const runFieldText = (value: unknown): string => {
 
 type CiJourneyPanoramaProps = {
   scoring?: CiReportScoring;
+  currentScoring?: boolean;
   journey: CiJourney;
   repo: CiRepoKey;
   day: string;
@@ -187,6 +189,11 @@ const getStarText = (stars: number) => {
 const stageProblemCount = (stage: CiJourneyStage) =>
   getStageProblems(stage).length;
 
+const painPartyGroup = (responsibleParty: string) =>
+  responsibleParty.trim() === '业务团队' ? 'business' : 'other';
+
+type PainPartyGroup = ReturnType<typeof painPartyGroup>;
+
 /** 单张旅程段卡（借鉴社区入门体验旅程全景图 StepNode 样式） */
 const StageCard: React.FC<{
   stage: EvaluatedStage;
@@ -198,6 +205,10 @@ const StageCard: React.FC<{
   const attention = isHighRisk(grade.level);
   const stars = Math.round(stage.segscore / 20);
   const problems = getStageProblems(stage);
+  const getResponsibleParty = useCiResponsibleParty();
+  const businessCount = problems.filter(
+    (problem) => painPartyGroup(getResponsibleParty(problem)) === 'business'
+  ).length;
   const observations = getStageObservations(stage);
   const recommendations = getStageRecommendations(problems);
   return (
@@ -260,13 +271,35 @@ const StageCard: React.FC<{
             aria-label={`${stage.seg}统计`}
             className="mt-2 grid grid-cols-3"
           >
+            <Tooltip
+              title={
+                <div className="space-y-1">
+                  <div>业务团队痛点 {businessCount} 项</div>
+                  <div>非业务团队痛点 {problems.length - businessCount} 项</div>
+                </div>
+              }
+            >
+              <div
+                aria-label={`痛点：${problems.length}`}
+                className="flex flex-col items-center py-1"
+              >
+                <span
+                  className={`text-[20px] font-bold leading-none ${
+                    problems.length ? 'text-rose-500' : 'text-slate-400'
+                  }`}
+                >
+                  {problems.length}
+                </span>
+                <span className="mt-1 whitespace-nowrap text-[12px] text-slate-400">
+                  痛点
+                </span>
+                <span className="sr-only">
+                  业务团队 {businessCount} 项，非业务团队{' '}
+                  {problems.length - businessCount} 项
+                </span>
+              </div>
+            </Tooltip>
             {[
-              {
-                label: '痛点',
-                value: problems.length,
-                color: problems.length ? 'text-rose-500' : 'text-slate-400',
-                description: '本步骤关联的独立痛点数量，与下方痛点列表一致',
-              },
               {
                 label: '指标',
                 value: observations.length,
@@ -700,40 +733,89 @@ const StageProblem: React.FC<{
   );
 };
 
-type PlatformPainFilter = {
-  included: boolean;
-  onChange: (included: boolean) => void;
+type PainPartyFilter = {
+  value: PainPartyGroup | null;
+  onChange: (value: PainPartyGroup | null) => void;
 };
+
+const partyFilters = [
+  {
+    value: 'business',
+    label: '业务团队痛点',
+    style: 'bg-rose-50 text-rose-700',
+    border: 'border-rose-200',
+    selectedBorder: 'border-rose-500',
+  },
+  {
+    value: 'other',
+    label: '非业务团队痛点',
+    style: 'bg-blue-50 text-blue-700',
+    border: 'border-blue-200',
+    selectedBorder: 'border-blue-500',
+  },
+] as const;
 
 const StagePainSection: React.FC<{
   problems: CiJourneyProblem[];
-  platformFilter: PlatformPainFilter;
+  partyFilter: PainPartyFilter;
   highlightKey?: string | null;
   emptyText: string;
-}> = ({ problems, platformFilter, highlightKey, emptyText }) => {
+}> = ({ problems, partyFilter, highlightKey, emptyText }) => {
   const getResponsibleParty = useCiResponsibleParty();
-  const visibleProblems = problems
-    .map((problem, index) => ({
+  const categorized = problems.map((problem, index) => {
+    const responsibleParty = getResponsibleParty(problem);
+    return {
       problem,
       key: `${trackingProblemKey(problem)}-${index}`,
-      responsibleParty: getResponsibleParty(problem),
-    }))
-    .filter(
-      ({ responsibleParty }) =>
-        platformFilter.included || responsibleParty.trim() !== '平台'
-    );
+      responsibleParty,
+      group: painPartyGroup(responsibleParty),
+    };
+  });
+  const businessCount = categorized.filter(
+    ({ group }) => group === 'business'
+  ).length;
+  const visibleProblems = categorized.filter(
+    ({ group }) => !partyFilter.value || group === partyFilter.value
+  );
 
   return (
     <section aria-label="痛点" className="border-t border-slate-200 pt-6">
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h4 className="text-base font-semibold text-slate-900">痛点</h4>
-          <Checkbox
-            checked={platformFilter.included}
-            onChange={(event) => platformFilter.onChange(event.target.checked)}
+          <div
+            role="group"
+            aria-label="按责任方筛选痛点"
+            className="flex flex-wrap items-center gap-2"
           >
-            <span className="text-xs">包含平台责任方痛点</span>
-          </Checkbox>
+            {partyFilters.map(
+              ({ value, label, style, border, selectedBorder }) => {
+                const selected = value === partyFilter.value;
+                const count =
+                  value === 'business'
+                    ? businessCount
+                    : problems.length - businessCount;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() =>
+                      partyFilter.onChange(selected ? null : value)
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${style} ${
+                      selected ? selectedBorder : border
+                    }`}
+                  >
+                    {label} <span className="tabular-nums">{count}</span>
+                    {selected && (
+                      <CloseOutlined aria-hidden className="text-[10px]" />
+                    )}
+                  </button>
+                );
+              }
+            )}
+          </div>
         </div>
         <span className="inline-flex shrink-0 items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600">
           {visibleProblems.length} 项
@@ -767,9 +849,9 @@ const StagePainSection: React.FC<{
 const StageDetailPanel: React.FC<{
   stage: CiJourneyStage;
   weekly?: boolean;
-  platformFilter: PlatformPainFilter;
+  partyFilter: PainPartyFilter;
   highlightKey?: string | null;
-}> = ({ stage, weekly, platformFilter, highlightKey }) => {
+}> = ({ stage, weekly, partyFilter, highlightKey }) => {
   const meta = segMeta(stage.seg);
   const problems = getStageProblems(stage);
   const observations = getStageObservations(stage);
@@ -896,7 +978,7 @@ const StageDetailPanel: React.FC<{
 
         <StagePainSection
           problems={problems}
-          platformFilter={platformFilter}
+          partyFilter={partyFilter}
           highlightKey={highlightKey}
           emptyText="该步骤当日暂无痛点。"
         />
@@ -908,9 +990,9 @@ const StageDetailPanel: React.FC<{
 /** 跨段/未映射问题详情面板（无四维表、无趋势，仅展示问题列表） */
 const UnsegDetailPanel: React.FC<{
   problems: CiJourneyProblem[];
-  platformFilter: PlatformPainFilter;
+  partyFilter: PainPartyFilter;
   highlightKey?: string | null;
-}> = ({ problems, platformFilter, highlightKey }) => (
+}> = ({ problems, partyFilter, highlightKey }) => (
   <div className=">lg:h-full overflow-hidden rounded-[28px] border border-slate-200/80 bg-white shadow-[0_18px_42px_rgba(15,23,42,0.06)]">
     <div className=">md:px-5 border-b border-slate-100 bg-[linear-gradient(180deg,#fbfdff_0%,#f8fbff_100%)] px-4 py-4">
       <div className="flex items-start gap-4">
@@ -936,7 +1018,7 @@ const UnsegDetailPanel: React.FC<{
     <div className=">md:p-5 space-y-6 p-4">
       <StagePainSection
         problems={problems}
-        platformFilter={platformFilter}
+        partyFilter={partyFilter}
         highlightKey={highlightKey}
         emptyText="当日无跨段/未映射问题。"
       />
@@ -957,13 +1039,18 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
   weekly,
   focus,
   scoring,
+  currentScoring = true,
 }) => {
   const board = journey.boards[day];
-  const stages = (board?.stages ?? []).filter(
-    (stage): stage is EvaluatedStage => isCiScore(stage.segscore)
+  const reportStages = board?.stages ?? [];
+  const stages = reportStages.filter(
+    (stage): stage is EvaluatedStage =>
+      currentScoring && isCiScore(stage.segscore)
   );
-  const detailStages = scoring
-    ? (board?.stages ?? []).filter(
+  const detailStages = !currentScoring
+    ? reportStages.map((stage) => ({ ...stage, segscore: null }))
+    : scoring
+    ? reportStages.filter(
         (stage) => isCiScore(stage.segscore) || scoring.stages[stage.seg]
       )
     : stages;
@@ -982,11 +1069,14 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
       ? selectedKey
       : defaultKey;
   const [detailExpanded, setDetailExpanded] = useState(true);
-  const [includePlatform, setIncludePlatform] = useState(true);
-  const platformFilter = {
-    included: includePlatform,
-    onChange: setIncludePlatform,
+  const [partyGroup, setPartyGroup] = useState<PainPartyGroup | null>(
+    'business'
+  );
+  const partyFilter: PainPartyFilter = {
+    value: partyGroup,
+    onChange: setPartyGroup,
   };
+  const getResponsibleParty = useCiResponsibleParty();
   const detailId = useId();
   const selectStage = (key: string) => {
     setSelectedKey(key);
@@ -998,22 +1088,27 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
   useEffect(() => {
     setSelectedKey(defaultKey);
     setDetailExpanded(true);
+    setPartyGroup('business');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repo]);
+  }, [repo, day]);
 
   // 响应报告概览问题行的跳转请求：切段 → 等详情渲染后滚动到同一问题 → 短暂高亮
   useEffect(() => {
-    if (
-      !focus ||
-      (focus.seg === '__unseg'
-        ? unsegProblems.length === 0
-        : !detailStages.some((stage) => stage.seg === focus.seg))
-    ) {
+    if (!focus) return;
+    const focusedStage = detailStages.find((stage) => stage.seg === focus.seg);
+    if (focus.seg === '__unseg' ? unsegProblems.length === 0 : !focusedStage)
       return;
-    }
+    const focusProblems = focusedStage
+      ? getStageProblems(focusedStage)
+      : unsegProblems;
     setSelectedKey(focus.seg);
     setDetailExpanded(true);
     setHighlightKey(focus.probKey);
+    const focusedProblem = focusProblems.find(
+      (problem) => problemKey(problem) === focus.probKey
+    );
+    if (focusedProblem)
+      setPartyGroup(painPartyGroup(getResponsibleParty(focusedProblem)));
     const scrollTimer = window.setTimeout(() => {
       document
         .querySelector(`[data-prob-key="${CSS.escape(focus.probKey)}"]`)
@@ -1150,14 +1245,14 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
                 {activeKey === '__unseg' ? (
                   <UnsegDetailPanel
                     problems={unsegProblems}
-                    platformFilter={platformFilter}
+                    partyFilter={partyFilter}
                     highlightKey={highlightKey}
                   />
                 ) : activeStage ? (
                   <StageDetailPanel
                     stage={activeStage}
                     weekly={weekly}
-                    platformFilter={platformFilter}
+                    partyFilter={partyFilter}
                     highlightKey={highlightKey}
                   />
                 ) : null}

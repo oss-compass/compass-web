@@ -2,7 +2,11 @@ import type { CiRepoKey } from '../../types';
 import type { CiOverviewDataset, CiOverviewJourney } from '../../api';
 import type { CiPainIssue, CiPainOverview } from '../../overviewApi';
 import type { TrackingStatus } from '../PainTracking/model';
-import { CI_SCORING_VERSION, LEGACY_SCORING_VERSION } from '../../scoreVersion';
+import {
+  CI_SCORING_VERSION,
+  PREVIOUS_CI_SCORING_VERSION,
+  LEGACY_SCORING_VERSION,
+} from '../../scoreVersion';
 import {
   CI_STAGE_ORDER,
   delta,
@@ -131,12 +135,15 @@ export const computeCommunityOverview = (
     }
   }
   const versions = Array.from(scoreVersions).sort((a, b) => b.localeCompare(a));
+  const platformVersion = [
+    CI_SCORING_VERSION,
+    PREVIOUS_CI_SCORING_VERSION,
+  ].find((version) => scoreVersions.has(version));
   const scoringVersion =
-    requestedVersion && scoreVersions.has(requestedVersion)
-      ? requestedVersion
-      : scoreVersions.has(CI_SCORING_VERSION)
-      ? CI_SCORING_VERSION
-      : versions[0] || LEGACY_SCORING_VERSION;
+    requestedVersion ||
+    platformVersion ||
+    versions[0] ||
+    LEGACY_SCORING_VERSION;
   const readScore = (repo: CiRepoKey, day: string) => {
     const total = journeys[repo]?.boards[day]?.scores?.total;
     return scoreVersionOf(repo, day) === scoringVersion && isCiScore(total)

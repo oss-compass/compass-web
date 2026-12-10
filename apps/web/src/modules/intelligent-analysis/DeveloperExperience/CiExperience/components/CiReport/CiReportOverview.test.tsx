@@ -28,6 +28,7 @@ const journey: CiJourney = {
       stages: [],
       scores: {
         caliber: 'backend-version',
+        scoring_version: 'ci-experience-v2',
         total: 0,
         grade: null,
         low_confidence: true,
@@ -78,7 +79,7 @@ const context: CiReportContext = {
   taxonomy_note: '',
   rules: null,
   scoring: {
-    version: 'ci-experience-v1',
+    version: 'ci-experience-v2',
     total: 87,
     grade: 'B',
     stage_count: 1,
@@ -252,7 +253,7 @@ it('deduplicates report pains and makes only priority badges clickable', () => {
   expect(mockShowProblems.mock.calls).toEqual([['P0'], ['P1']]);
 });
 
-it('preserves a historical zero score and distinguishes an unscored report', () => {
+it('preserves a v2 zero score and distinguishes an unscored report', () => {
   const { rerender } = render(
     <CiReportOverview journey={journey} day={day} problems={[]} />
   );
@@ -281,23 +282,39 @@ it('preserves a historical zero score and distinguishes an unscored report', () 
   expect(screen.queryByText('/ 100')).not.toBeInTheDocument();
 });
 
-it('opens the shared current scoring rules for a historical report', () => {
+it('shows the business-side label and v2 rules even before the historical score is recomputed', () => {
   render(
     <CiReportOverview
       journey={journey}
       context={{
         ...context,
-        caliber: 'score-v0.9.0-20261123',
-        scoring: undefined,
-        rules: '历史报告评分规则',
+        scoring: { ...context.scoring!, version: 'ci-experience-v1' },
       }}
       day={day}
+      weekly
       problems={[]}
     />
   );
+  expect(
+    within(screen.getByRole('group', { name: '综合体验评分' })).getByText(
+      '业务侧评分'
+    )
+  ).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: '综合体验评分' })).toHaveTextContent(
+    '未评估'
+  );
+  expect(screen.queryByText('/ 100')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看综合体验评分规则' }));
   const dialog = screen.getByRole('dialog', { name: '综合体验评分规则' });
-  expect(within(dialog).getByText('CI 综合体验评分 v1')).toBeInTheDocument();
+  expect(
+    within(dialog).queryByText('社区工程体验报告得分说明')
+  ).not.toBeInTheDocument();
+  expect(
+    within(dialog).queryByText('CI 综合体验评分 v2')
+  ).not.toBeInTheDocument();
+  expect(
+    within(dialog).getByText(/痛点计分仅统计责任方为业务团队的痛点/)
+  ).toBeInTheDocument();
   expect(within(dialog).getByText('95–100')).toBeInTheDocument();
   expect(within(dialog).getByText('阶段失败率')).toBeInTheDocument();
   expect(
@@ -305,11 +322,8 @@ it('opens the shared current scoring rules for a historical report', () => {
   ).toBeInTheDocument();
   expect(within(dialog).getByText('覆盖率百分数')).toBeInTheDocument();
   expect(
-    within(dialog).getByText(/总览按所选评分口径统计/)
+    within(dialog).getByText(/总览取各仓最新完整周报的 v2 有效分数/)
   ).toBeInTheDocument();
-  expect(
-    within(dialog).queryByText('历史报告评分规则')
-  ).not.toBeInTheDocument();
   expect(
     screen.queryByRole('region', { name: '综合评分详情' })
   ).not.toBeInTheDocument();

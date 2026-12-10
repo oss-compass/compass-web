@@ -27,7 +27,11 @@ import {
   REPAIR_RATE_NOTE,
   WEEKLY_REPAIR_RATE_NOTE,
 } from './statusPresentation';
-import { CiScoreRulePanel, CiScoreRuleTrigger } from '../CiScoreRules';
+import {
+  CiBusinessScoreBadge,
+  CiScoreRulePanel,
+  CiScoreRuleTrigger,
+} from '../CiScoreRules';
 import { CI_SCORING_VERSION } from '../../scoreVersion';
 
 const CiTrendModal = dynamic(() => import('./CiTrendModal'));
@@ -75,7 +79,8 @@ const CiOverview: React.FC<CiOverviewProps> = ({
       computeCommunityOverview(
         data,
         journeys,
-        painError ? undefined : painData
+        painError ? undefined : painData,
+        CI_SCORING_VERSION
       ),
     [data, journeys, painData, painError]
   );
@@ -116,7 +121,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
           <div className="overview-bottom-row ci-score-cards">
             {m.kpis.map((kpi) => (
               <div key={kpi.label} className="bottom-metric">
-                <div className="bm-label inline-flex items-center justify-center gap-1">
+                <div className="bm-label inline-flex flex-wrap items-center justify-center gap-1">
                   <Tooltip
                     title={
                       kpi.label === '闭环率'
@@ -129,7 +134,10 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                     <span>{kpi.label}</span>
                   </Tooltip>
                   {kpi.label === '综合体验评分' ? (
-                    <CiScoreRuleTrigger weekly={weekly} />
+                    <>
+                      <CiBusinessScoreBadge />
+                      <CiScoreRuleTrigger weekly={weekly} />
+                    </>
                   ) : null}
                 </div>
                 <div className="bm-value">
@@ -254,10 +262,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
       )}
       {!captureMode && (
         <ExperienceScoreRuleQASection>
-          <CiScoreRulePanel
-            weekly={weekly}
-            version={m.scoringVersion || CI_SCORING_VERSION}
-          />
+          <CiScoreRulePanel weekly={weekly} version={CI_SCORING_VERSION} />
         </ExperienceScoreRuleQASection>
       )}
       <style jsx global>{`

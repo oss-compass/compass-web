@@ -14,6 +14,7 @@ import CiJourneyPanorama from './CiJourneyPanorama';
 import { CiPainTrackingProvider, CiReadOnlyPainList } from '../PainTracking';
 import { type TrackingScope, uniqueProblems } from '../PainTracking/model';
 import type { CiReportContext } from '../../reportContext';
+import { CI_SCORING_VERSION } from '../../scoreVersion';
 import { CiRepositoryProvider } from '../../repository';
 import { CiRuleReviewProvider } from '../RuleReviews';
 
@@ -52,6 +53,8 @@ const CiReport: React.FC<CiReportProps> = ({
         }
       : null;
   const journeyBoard = journey.boards[day];
+  const scoringVersion =
+    context?.scoring?.version || journeyBoard?.scores?.scoring_version;
   const problems = uniqueProblems([
     ...(data.boards[day]?.problems ?? []),
     ...(journeyBoard?.stages.flatMap((stage) => stage.problems) ?? []),
@@ -97,6 +100,7 @@ const CiReport: React.FC<CiReportProps> = ({
           weekly={Boolean(week)}
           focus={journeyFocus}
           scoring={context?.scoring}
+          currentScoring={scoringVersion === CI_SCORING_VERSION}
         />
       </div>
     </div>

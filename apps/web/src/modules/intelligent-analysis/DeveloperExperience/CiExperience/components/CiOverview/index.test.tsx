@@ -61,7 +61,7 @@ it.each([
               {
                 scores: {
                   total: scores[index],
-                  scoring_version: 'ci-experience-v1',
+                  scoring_version: 'ci-experience-v2',
                 },
               },
             ])
@@ -119,7 +119,7 @@ it('shows and links each repository’s latest week when the weeks differ', asyn
             days: [week.week_start],
             boards: {
               [week.week_start]: {
-                scores: { total: 87, scoring_version: 'ci-experience-v1' },
+                scores: { total: 87, scoring_version: 'ci-experience-v2' },
               },
             },
           },
@@ -129,7 +129,7 @@ it('shows and links each repository’s latest week when the weeks differ', asyn
             days: [olderWeek.week_start],
             boards: {
               [olderWeek.week_start]: {
-                scores: { total: 75, scoring_version: 'ci-experience-v1' },
+                scores: { total: 75, scoring_version: 'ci-experience-v2' },
               },
             },
           },
@@ -191,6 +191,8 @@ it('shows the current scoring document in a collapsed QA section at the bottom o
   );
 
   const qa = within(screen.getByRole('region', { name: 'QA' }));
+  expect(screen.getByText('业务侧评分')).toBeInTheDocument();
+  expect(screen.queryByText('80')).not.toBeInTheDocument();
   const question = qa.getByRole('button', {
     name: /综合体验评分如何计算/,
   });
@@ -203,7 +205,7 @@ it('shows the current scoring document in a collapsed QA section at the bottom o
 
   fireEvent.keyDown(question, { key: 'Enter' });
   expect(question).toHaveAttribute('aria-expanded', 'true');
-  expect(qa.getByText('CI 综合体验评分 v1')).toBeVisible();
+  expect(qa.getByText('CI 综合体验评分 v2')).toBeVisible();
   expect(qa.getByRole('columnheader', { name: '分数区间' })).toBeVisible();
   expect(qa.getByText(/综合分 = 四舍五入/)).toBeVisible();
 
@@ -214,7 +216,10 @@ it('shows the current scoring document in a collapsed QA section at the bottom o
   const dialog = within(
     screen.getByRole('dialog', { name: '综合体验评分规则' })
   );
-  expect(dialog.getByText('CI 综合体验评分 v1')).toBeInTheDocument();
+  expect(
+    dialog.queryByText('社区工程体验报告得分说明')
+  ).not.toBeInTheDocument();
+  expect(dialog.queryByText('CI 综合体验评分 v2')).not.toBeInTheDocument();
   expect(
     dialog.getByRole('columnheader', { name: '指标描述' })
   ).toBeInTheDocument();
@@ -223,5 +228,7 @@ it('shows the current scoring document in a collapsed QA section at the bottom o
   ).toBeInTheDocument();
   expect(dialog.getAllByRole('rowheader')).toHaveLength(11);
   expect(dialog.getByText(/此前最多 28 个观测日/)).toBeInTheDocument();
-  expect(dialog.getByText(/总览按所选评分口径统计/)).toBeInTheDocument();
+  expect(
+    dialog.getByText(/总览取各仓最新完整日报的 v2 有效分数/)
+  ).toBeInTheDocument();
 });

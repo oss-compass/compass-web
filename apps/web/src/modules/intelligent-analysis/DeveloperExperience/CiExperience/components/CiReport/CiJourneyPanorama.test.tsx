@@ -7,6 +7,7 @@ import {
   within,
 } from '@testing-library/react';
 import CiJourneyPanorama from './CiJourneyPanorama';
+import { problemKey } from '../../helpers';
 import type {
   CiJourney,
   CiJourneyCell,
@@ -81,6 +82,23 @@ it('toggles the stage details and restores the metrics and pain sections', () =>
   expect(within(details).getByRole('region', { name: '痛点' })).toBeVisible();
 });
 
+it('keeps historical stage details accessible while hiding their old scores', () => {
+  render(<CiJourneyPanorama {...props} currentScoring={false} />);
+  expect(
+    screen.queryByRole('group', { name: '已评估的旅程步骤' })
+  ).not.toBeInTheDocument();
+  const directory = within(
+    screen.getByRole('navigation', { name: '旅程名称' })
+  );
+  fireEvent.click(directory.getByRole('button', { name: /编译.*未评估/ }));
+  expect(
+    within(screen.getByRole('region', { name: '旅程步骤详情' })).getByRole(
+      'region',
+      { name: '指标' }
+    )
+  ).toBeVisible();
+});
+
 it('opens collapsed details when selecting a panorama card and keeps the directory in sync', () => {
   render(<CiJourneyPanorama {...props} />);
   fireEvent.click(getToggle());
@@ -142,7 +160,7 @@ const pain: CiJourneyProblem = {
   cls: '待确认',
   mech: '依赖缺失',
   owner: '维护者',
-  responsible_party: '基础设施团队',
+  responsible_party: '业务团队',
   responsible_person: '李四',
   stages: {},
   impact: { runs: 1, prs: 1, streak_days: 1, window_total: 1 },
@@ -185,7 +203,7 @@ it.each([false, true])(
   }
 );
 
-it('includes platform pains by default and filters them across stage details', () => {
+it('shows all pains on the panorama and defaults the detail to the business team', async () => {
   const platformPain = {
     ...pain,
     title: '工具脚本失败',
@@ -208,27 +226,36 @@ it('includes platform pains by default and filters them across stage details', (
   );
 
   const pains = within(screen.getByRole('region', { name: '痛点' }));
-  const includePlatform = pains.getByRole('checkbox', {
-    name: '包含平台责任方痛点',
-  });
-  expect(includePlatform).toBeChecked();
-  expect(pains.getByText('2 项')).toBeVisible();
-  expect(pains.getAllByRole('button', { name: '展开痛点详情' })).toHaveLength(
-    2
-  );
-  expect(pains.getByRole('button', { name: /工具脚本失败/ })).toBeVisible();
-  expect(pains.getAllByText('P1 关键卡点')).toHaveLength(2);
-  expect(pains.getAllByText('P1 关键卡点')[0]).toHaveStyle({
+  const business = pains.getByRole('button', { name: '业务团队痛点 1' });
+  const other = pains.getByRole('button', { name: '非业务团队痛点 1' });
+  expect(business).toHaveAttribute('aria-pressed', 'true');
+  expect(other).toHaveAttribute('aria-pressed', 'false');
+  expect(pains.getByText('1 项')).toBeVisible();
+  expect(pains.getByRole('button', { name: /编译环境缺少依赖/ })).toBeVisible();
+  expect(
+    pains.queryByRole('button', { name: /工具脚本失败/ })
+  ).not.toBeInTheDocument();
+  expect(pains.getByText('P1 关键卡点')).toHaveStyle({
     background: '#fffbeb',
     borderColor: '#fde68a',
     color: '#f4840c',
   });
 
-  fireEvent.click(includePlatform);
-  expect(includePlatform).not.toBeChecked();
+  const count = screen.getByLabelText('痛点：2');
+  fireEvent.mouseEnter(count);
+  await waitFor(() => expect(screen.getByRole('tooltip')).toBeVisible());
+  const summary = within(screen.getByRole('tooltip'));
+  expect(summary.getByText('业务团队痛点 1 项')).toBeVisible();
+  expect(summary.getByText('非业务团队痛点 1 项')).toBeVisible();
+  fireEvent.mouseLeave(count);
+
+  fireEvent.click(other);
+  expect(other).toHaveAttribute('aria-pressed', 'true');
   expect(pains.getByText('1 项')).toBeVisible();
-  expect(pains.queryByRole('button', { name: /工具脚本失败/ })).toBeNull();
-  expect(pains.getByRole('button', { name: /编译环境缺少依赖/ })).toBeVisible();
+  expect(pains.getByRole('button', { name: /工具脚本失败/ })).toBeVisible();
+  expect(
+    pains.queryByRole('button', { name: /编译环境缺少依赖/ })
+  ).not.toBeInTheDocument();
   expect(pains.getByRole('region', { name: '根因分析' })).toBeVisible();
 
   const directory = within(
@@ -236,18 +263,15 @@ it('includes platform pains by default and filters them across stage details', (
   );
   fireEvent.click(directory.getByRole('button', { name: /跨段\/未映射/ }));
   const unsegPains = within(screen.getByRole('region', { name: '痛点' }));
-  const includeUnsegPlatform = unsegPains.getByRole('checkbox', {
-    name: '包含平台责任方痛点',
-  });
-  expect(includeUnsegPlatform).not.toBeChecked();
-  expect(unsegPains.getByText('0 项')).toBeVisible();
-  expect(unsegPains.getByText('当前筛选下暂无痛点。')).toBeVisible();
-
-  fireEvent.click(includeUnsegPlatform);
+  expect(
+    unsegPains.getByRole('button', { name: '非业务团队痛点 1' })
+  ).toHaveAttribute('aria-pressed', 'true');
   expect(unsegPains.getByText('1 项')).toBeVisible();
   expect(
     unsegPains.getByRole('button', { name: /工具脚本失败/ })
   ).toBeVisible();
+  fireEvent.click(unsegPains.getByRole('button', { name: '业务团队痛点 0' }));
+  expect(unsegPains.getByText('当前筛选下暂无痛点。')).toBeVisible();
 });
 
 it.each([
@@ -312,10 +336,11 @@ it('defaults to a high-risk stage, shows its grade guide on focus and excludes i
 
 it('reopens collapsed details for external problem jumps, including unmapped problems', () => {
   jest.useFakeTimers();
+  const unmapped = { ...pain, seg: null, responsible_party: '平台' };
   const journeyWithUnmappedProblem = {
     ...journey,
     boards: {
-      [day]: { ...journey.boards[day], unsegProblems: [pain] },
+      [day]: { ...journey.boards[day], unsegProblems: [unmapped] },
     },
   };
   const { rerender, unmount } = render(
@@ -328,7 +353,7 @@ it('reopens collapsed details for external problem jumps, including unmapped pro
         <CiJourneyPanorama
           {...props}
           journey={journeyWithUnmappedProblem}
-          focus={{ seg, probKey: 'problem', nonce: index + 1 }}
+          focus={{ seg, probKey: problemKey(unmapped), nonce: index + 1 }}
         />
       );
       expect(getToggle()).toHaveAttribute('aria-expanded', 'true');
@@ -339,6 +364,11 @@ it('reopens collapsed details for external problem jumps, including unmapped pro
         screen.getByRole('region', { name: '旅程步骤详情' })
       ).toBeVisible();
     });
+    const pains = within(screen.getByRole('region', { name: '痛点' }));
+    expect(
+      pains.getByRole('button', { name: '非业务团队痛点 1' })
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(pains.getByText(unmapped.title)).toBeVisible();
   } finally {
     unmount();
     jest.useRealTimers();
@@ -398,6 +428,7 @@ it('shows stage counts and matching details for an evaluated step', () => {
   const invalidTimestamp = 'unrecognized-timestamp-'.repeat(15);
   const withRecommendations: CiJourneyProblem = {
     ...pain,
+    responsible_party: '基础设施团队',
     recommendations: [
       { action: '在构建镜像中补齐依赖。', executor: 'CI 维护者' },
       { action: '增加依赖预检。' },
@@ -487,6 +518,9 @@ it('shows stage counts and matching details for an evaluated step', () => {
   expect(screen.queryByText('阶段中位耗时')).not.toBeInTheDocument();
   expect(screen.queryByText('具体定位')).not.toBeInTheDocument();
   const pains = screen.getByRole('region', { name: '痛点' });
+  fireEvent.click(
+    within(pains).getByRole('button', { name: '业务团队痛点 0' })
+  );
   expect(pains).toHaveTextContent('2 项');
   const card = within(pains).getByRole('button', { name: /编译环境缺少依赖/ });
   expect(card).toHaveTextContent(

@@ -1,7 +1,12 @@
 import React from 'react';
 import ExperienceScoreRulePopoverTrigger from '../../../UserJourney/components/ExperienceScoreRulePopoverTrigger';
 import ScoreRuleTable from '../../../UserJourney/components/ScoreRuleTable';
-import { CI_SCORING_VERSION, ciScoringVersionLabel } from '../scoreVersion';
+import { Tooltip } from 'antd';
+import {
+  CI_SCORING_VERSION,
+  PREVIOUS_CI_SCORING_VERSION,
+  ciScoringVersionLabel,
+} from '../scoreVersion';
 import {
   ciMetricPeriodText,
   getCiMetricCalculation,
@@ -51,20 +56,25 @@ const grades = [
 type CiScoreRuleProps = {
   version: string;
   weekly?: boolean;
+  showHeading?: boolean;
 };
 
 export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
   version,
   weekly = false,
+  showHeading = true,
 }) => (
   <div className="w-full space-y-6 text-[13px] leading-6 text-slate-700">
-    <div>
-      <div className="text-sm font-semibold text-slate-900">
-        社区工程体验报告得分说明
+    {showHeading && (
+      <div>
+        <div className="text-sm font-semibold text-slate-900">
+          社区工程体验报告得分说明
+        </div>
+        <p className="mt-2 text-slate-600">{ciScoringVersionLabel(version)}</p>
       </div>
-      <p className="mt-2 text-slate-600">{ciScoringVersionLabel(version)}</p>
-    </div>
-    {version === CI_SCORING_VERSION ? (
+    )}
+    {version === CI_SCORING_VERSION ||
+    version === PREVIOUS_CI_SCORING_VERSION ? (
       <>
         <section className="space-y-4">
           <h3 className="text-[13px] font-semibold text-slate-900">
@@ -72,9 +82,18 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
           </h3>
           <div className="space-y-2">
             <h4 className="text-xs font-semibold text-slate-700">
-              1.1 按有效痛点数确定分数区间
+              1.1 按{version === CI_SCORING_VERSION ? '业务团队' : ''}
+              有效痛点数确定分数区间
             </h4>
-            <ScoreRuleTable headers={['有效痛点数', '阶段等级', '分数区间']}>
+            <ScoreRuleTable
+              headers={[
+                version === CI_SCORING_VERSION
+                  ? '业务团队有效痛点数'
+                  : '有效痛点数',
+                '阶段等级',
+                '分数区间',
+              ]}
+            >
               {bands.map(([count, label, band]) => (
                 <tr key={count}>
                   <td className="whitespace-nowrap px-4 py-2.5">{count}</td>
@@ -92,6 +111,11 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
                 ? '在同一仓库、流水线和观测周内，每个归段痛点计一次。待确认和有效痛点计入，已判无效和未映射到单一阶段的痛点跳过。'
                 : '在同一仓库、流水线和观测日内，每个归段痛点计一次。待确认和有效痛点计入，已判无效和未映射到单一阶段的痛点跳过。'}
             </p>
+            {version === CI_SCORING_VERSION && (
+              <p>
+                痛点计分仅统计责任方为业务团队的痛点。平台、基础设施团队、开发者及未明确责任方的痛点均不计入阶段痛点数。周报以当前观测周生效的人工责任方为准。
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <h4 className="text-xs font-semibold text-slate-700">
@@ -165,7 +189,9 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
           <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
             各有分阶段等权平均。0 分参与平均，未评估阶段不占分母。
             {weekly
-              ? '周报发布时根据整周指标和痛点计算得分，痛点有效性变化时重新计算。'
+              ? version === CI_SCORING_VERSION
+                ? '周报发布时根据整周指标和业务团队痛点计算得分，痛点有效性或责任方变化时重新计算。'
+                : '周报发布时根据整周指标和痛点计算得分，痛点有效性变化时重新计算。'
               : '报告上传时计算得分，管理员可按观测日重算。'}
           </p>
           <pre className="overflow-x-auto rounded-xl bg-slate-900 px-4 py-3 text-xs leading-5 text-slate-100">
@@ -194,7 +220,10 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
             五、计算示例
           </h3>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <p>一个阶段有 1 个有效痛点，指标均分为 50，区间为 80–94。</p>
+            <p>
+              一个阶段有 1 个{version === CI_SCORING_VERSION ? '业务团队' : ''}
+              有效痛点，指标均分为 50，区间为 80–94。
+            </p>
             <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-900 px-3 py-2 text-xs leading-5 text-slate-100">
               阶段分 = 四舍五入(80 + (94 − 80) × 50 ÷ 100) = 87
             </pre>
@@ -213,7 +242,8 @@ export const CiScoreRulePanel: React.FC<CiScoreRuleProps> = ({
       <p>该历史报告保留上传时的得分，源数据未提供完整的计算规则。</p>
     )}
     <p>
-      总览按所选评分口径统计，取各仓最新完整日报的有效分数。不同评分口径分别计算均分、分布和排名。
+      总览取各仓最新完整{weekly ? '周报' : '日报'}的 v2
+      有效分数，用于计算均分、分布和排名。
     </p>
   </div>
 );
@@ -222,6 +252,18 @@ export const CiScoreRuleTrigger: React.FC<{ weekly?: boolean }> = ({
   weekly,
 }) => (
   <ExperienceScoreRulePopoverTrigger>
-    <CiScoreRulePanel version={CI_SCORING_VERSION} weekly={weekly} />
+    <CiScoreRulePanel
+      version={CI_SCORING_VERSION}
+      weekly={weekly}
+      showHeading={false}
+    />
   </ExperienceScoreRulePopoverTrigger>
+);
+
+export const CiBusinessScoreBadge: React.FC = () => (
+  <Tooltip title="阶段计分只统计业务团队痛点，阶段指标仍按报告口径计算">
+    <span className="inline-flex shrink-0 items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium leading-4 text-blue-700">
+      业务侧评分
+    </span>
+  </Tooltip>
 );

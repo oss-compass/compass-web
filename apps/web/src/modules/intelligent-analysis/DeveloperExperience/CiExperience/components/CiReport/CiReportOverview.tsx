@@ -4,7 +4,8 @@ import type { CiJourney, CiPri, CiProblem } from '../../types';
 import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
 import { isCiScore } from '../../helpers';
 import type { CiReportContext } from '../../reportContext';
-import { CiScoreRuleTrigger } from '../CiScoreRules';
+import { CiBusinessScoreBadge, CiScoreRuleTrigger } from '../CiScoreRules';
+import { CI_SCORING_VERSION } from '../../scoreVersion';
 import CiMetricPopover from '../CiMetricPopover';
 import { useCiPainListNavigation } from '../PainTracking';
 import { uniqueProblems } from '../PainTracking/model';
@@ -56,8 +57,13 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
   const board = journey.boards[day];
   const scores = board?.scores;
   const scoring = context?.scoring;
+  const scoringVersion =
+    scoring?.version || scores?.scoring_version || undefined;
   const publishedTotal = scoring ? scoring.total : scores?.total;
-  const total = isCiScore(publishedTotal) ? publishedTotal : null;
+  const total =
+    scoringVersion === CI_SCORING_VERSION && isCiScore(publishedTotal)
+      ? publishedTotal
+      : null;
   const metrics = getCiOverviewMetrics(metricBoard, context);
   const pains = uniqueProblems(problems);
   const priorities = PRIORITIES.map((priority) => ({
@@ -72,9 +78,12 @@ const CiReportOverview: React.FC<CiReportOverviewProps> = ({
       <div className=">lg:grid-cols-4 grid grid-cols-2 gap-3 sm:grid-cols-1">
         <div role="group" aria-label="综合体验评分" className={CARD_CLASS}>
           <div className="flex min-w-0 flex-1 flex-col justify-center">
-            <span className="text-sm font-medium text-slate-500">
-              综合体验评分
-            </span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-sm font-medium text-slate-500">
+                综合体验评分
+              </span>
+              <CiBusinessScoreBadge />
+            </div>
             <OverviewValue value={total} suffix="/ 100" />
           </div>
           <div className="shrink-0 self-start">
