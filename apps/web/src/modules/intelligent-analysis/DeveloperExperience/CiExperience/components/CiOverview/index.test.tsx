@@ -191,7 +191,7 @@ it('shows the current scoring document in a collapsed QA section at the bottom o
   );
 
   const qa = within(screen.getByRole('region', { name: 'QA' }));
-  expect(screen.getByText('业务侧评分')).toBeInTheDocument();
+  expect(screen.queryByText('业务侧评分')).not.toBeInTheDocument();
   expect(screen.queryByText('80')).not.toBeInTheDocument();
   const question = qa.getByRole('button', {
     name: /综合体验评分如何计算/,

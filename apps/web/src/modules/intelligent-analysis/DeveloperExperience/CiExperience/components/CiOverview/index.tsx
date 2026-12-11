@@ -27,11 +27,7 @@ import {
   REPAIR_RATE_NOTE,
   WEEKLY_REPAIR_RATE_NOTE,
 } from './statusPresentation';
-import {
-  CiBusinessScoreBadge,
-  CiScoreRulePanel,
-  CiScoreRuleTrigger,
-} from '../CiScoreRules';
+import { CiScoreRulePanel, CiScoreRuleTrigger } from '../CiScoreRules';
 import { CI_SCORING_VERSION } from '../../scoreVersion';
 
 const CiTrendModal = dynamic(() => import('./CiTrendModal'));
@@ -134,10 +130,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                     <span>{kpi.label}</span>
                   </Tooltip>
                   {kpi.label === '综合体验评分' ? (
-                    <>
-                      <CiBusinessScoreBadge />
-                      <CiScoreRuleTrigger weekly={weekly} />
-                    </>
+                    <CiScoreRuleTrigger weekly={weekly} />
                   ) : null}
                 </div>
                 <div className="bm-value">
