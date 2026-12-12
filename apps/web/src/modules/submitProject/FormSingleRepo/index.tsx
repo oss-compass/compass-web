@@ -15,14 +15,26 @@ import SwitchToCommunity from './SwitchToCommunity';
 import RepoSelect from '../RepoSelect';
 import { getUrlReg } from '../Misc';
 
+type RepoSelection = { url: string; provider: string; account: string };
+
 const FormSingleRepo = () => {
   const { t } = useTranslation();
   const { submitUser: user } = useSubmitUser();
-  const provider = user?.provider || 'github';
+  const accountProvider = user?.provider;
+  const account = user?.account;
+  const provider = accountProvider || 'github';
 
   const [formType, setFormType] = useState<'select' | 'input'>('input');
   const [repoSelectVisible, setRepoSelectVisible] = useState(false);
-  const [selectVal, setSelectVal] = useState('');
+  const [selection, setSelection] = useState<RepoSelection | null>(null);
+
+  // A provider or account switch can leave the previous selection in state.
+  const selectedUrl =
+    selection &&
+    selection.provider === accountProvider &&
+    selection.account === account
+      ? selection.url
+      : '';
 
   const {
     register,
@@ -32,13 +44,14 @@ const FormSingleRepo = () => {
     formState: { errors },
   } = useForm<{ url: string }>();
   const inputVal = watch('url');
+  const canSubmit = Boolean(formType === 'select' ? selectedUrl : inputVal);
 
   const { isLoading, isError, mutate, data } = useCreateRepoTaskMutation(
     client,
     {
       onSuccess() {
         reset();
-        setSelectVal('');
+        setSelection(null);
       },
     }
   );
@@ -48,9 +61,10 @@ const FormSingleRepo = () => {
   const reportUrl = data?.createRepoTask?.reportUrl;
 
   const onSubmit: SubmitHandler<{ url?: string }> = (data) => {
-    const common = { origin: provider };
-    const urls = [data.url, selectVal].map(fillHttps).filter(Boolean);
-    mutate({ ...common, repoUrls: urls });
+    const url = fillHttps(formType === 'select' ? selectedUrl : data.url);
+    if (!url) return;
+
+    mutate({ origin: provider, repoUrls: [url] });
   };
 
   const providerName =
@@ -89,7 +103,7 @@ const FormSingleRepo = () => {
 
                 //  reset form
                 reset();
-                setSelectVal('');
+                setSelection(null);
               }}
             >
               {formType === 'select'
@@ -103,10 +117,8 @@ const FormSingleRepo = () => {
           <div className="mb-10 w-[560px] md:w-full">
             {formType === 'select' ? (
               <SelectLike
-                value={selectVal}
-                onChange={(v) => {
-                  setSelectVal(v);
-                }}
+                value={selectedUrl}
+                onChange={() => setSelection(null)}
                 className="w-full"
                 placeholder={
                   t('submit_project:pick_your_own_repository_on', {
@@ -152,7 +164,8 @@ const FormSingleRepo = () => {
           <Button
             type="button"
             loading={isLoading}
-            disabled={!Boolean(selectVal || inputVal)}
+            disabled={!canSubmit}
+            aria-disabled={!canSubmit}
             className="min-w-[130px] bg-black"
             onClick={() => {
               if (formType === 'input') {
@@ -190,8 +203,14 @@ const FormSingleRepo = () => {
         }}
       >
         <RepoSelect
-          onConfirm={(val) => {
-            setSelectVal(val);
+          // Discard the previous account's owner and rows if the picker is open.
+          key={JSON.stringify([accountProvider, account])}
+          onConfirm={(url) => {
+            setSelection(
+              accountProvider && account && url
+                ? { url, provider: accountProvider, account }
+                : null
+            );
             setRepoSelectVisible(false);
           }}
         />
