@@ -85,9 +85,6 @@ export const usePainRunReviews = (problem?: CiProblem) => {
     Boolean(run.id || run.rule_id || problem?.rule_id)
   ).length;
   const unreviewable = missingRows.length - unavailable;
-  const complete =
-    (reviewableRows.length === 0 && unavailable === 0) ||
-    (canReview && unavailable === 0 && completed === reviewableRows.length);
   return {
     context,
     rows,
@@ -96,7 +93,6 @@ export const usePainRunReviews = (problem?: CiProblem) => {
     unavailable,
     unreviewable,
     canReview,
-    complete,
   };
 };
 
@@ -131,7 +127,7 @@ const RunReviewProgress: React.FC<{
       </div>
       {!done && (
         <p className="mt-1 text-xs leading-5 text-slate-600">
-          请核对日志后逐条审核，也可选中待审核记录批量提交。
+          可按需逐条或批量审核，未审核的记录不影响痛点判定。
         </p>
       )}
       {unavailable > 0 && (
@@ -578,14 +574,7 @@ const RunReviewTable: React.FC<Props> = ({
               ),
             },
             {
-              title: (
-                <span>
-                  判据审核
-                  <span className="ml-1 text-rose-600" aria-hidden="true">
-                    *
-                  </span>
-                </span>
-              ),
+              title: '判据审核',
               width: 174,
               fixed: md ? 'right' : undefined,
               render: (_, row) => (

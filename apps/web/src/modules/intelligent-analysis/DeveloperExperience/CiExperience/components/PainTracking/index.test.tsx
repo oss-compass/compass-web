@@ -225,7 +225,7 @@ it('shows the report root cause, verified evidence and recommendations in the pa
       `${scope.org} / ${scope.repo} · ${scope.day} · ${scope.workflow}`
     )
   ).not.toBeInTheDocument();
-  expect(information.getByText('详情')).toBeInTheDocument();
+  expect(information.getByText('痛点详情')).toBeInTheDocument();
   expect(
     information
       .getAllByRole('heading', { level: 5 })
@@ -265,7 +265,9 @@ it('changes the responsible party before the rule reviews are complete', async (
   const dialog = within(screen.getByRole('dialog', { name: '痛点管理' }));
   const responsibility = within(dialog.getByRole('group', { name: '责任方' }));
   expect(responsibility.getByText('业务团队')).toBeInTheDocument();
-  const editParty = responsibility.getByRole('button', { name: '更改' });
+  const editParty = responsibility.getByRole('button', {
+    name: '更改责任方，当前为业务团队',
+  });
   fireEvent.click(editParty);
   const choices = within(
     await screen.findByRole('radiogroup', { name: '新责任方' })
@@ -303,7 +305,7 @@ it('changes the responsible party before the rule reviews are complete', async (
   ).toBeInTheDocument();
 });
 
-it('asks for the submitter, then all run reviews, then an explicit overall conclusion', async () => {
+it('allows an explicit conclusion with optional run reviews collapsed or partially complete', async () => {
   const commonProblem = {
     ...runProblem,
     is_common_issue: true,
@@ -352,7 +354,11 @@ it('asks for the submitter, then all run reviews, then an explicit overall concl
   const section = dialog.getByRole('region', { name: '问题审核' });
   const form = within(section).getByRole('form', { name: '问题审核表单' });
   const operator = within(form).getByRole('textbox', { name: '提交人' });
-  const review = within(form).getByRole('region', { name: '判据审核' });
+  const toggle = within(form).getByRole('button', { name: /判据审核\s*可选/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(within(form).queryByText('判据待审核')).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
   const validity = within(form).getByRole('radiogroup', {
     name: '是否为有效问题',
   });
@@ -361,37 +367,24 @@ it('asks for the submitter, then all run reviews, then an explicit overall concl
   const approveFirst = within(form).getByRole('button', {
     name: '执行记录 #1：判据正确',
   });
-  await within(review).findByText('判据待审核');
+  await within(form).findByText('判据待审核');
   expect(operator).toBeRequired();
   expect(validity).toBeRequired();
-  expect(validity).toHaveAccessibleDescription(
-    '请先完成全部判据审核，再提交问题结论或更新处理状态。'
-  );
   expect(approveFirst).toBeDisabled();
   expect(yes).toBeDisabled();
   expect(submit).toBeDisabled();
 
   fireEvent.change(operator, { target: { value: '张三' } });
   expect(approveFirst).toBeEnabled();
-  expect(yes).toBeDisabled();
+  expect(yes).toBeEnabled();
   reviews.mockResolvedValueOnce({
     items: [{ ...items[0], status: 'confirmed' }, items[1]],
   });
   fireEvent.click(approveFirst);
   await within(form).findByText('1/2');
-  expect(yes).toBeDisabled();
-  expect(mockedSave).not.toHaveBeenCalled();
-
-  reviews.mockResolvedValueOnce({
-    items: [
-      { ...items[0], status: 'confirmed' },
-      { ...items[1], status: 'confirmed' },
-    ],
-  });
-  fireEvent.click(
-    within(form).getByRole('button', { name: '执行记录 #2：判据正确' })
-  );
-  await waitFor(() => expect(yes).toBeEnabled());
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(yes).toBeEnabled();
   expect(validity).not.toHaveAccessibleDescription();
   expect(yes).not.toBeChecked();
   expect(submit).toBeDisabled();
@@ -411,7 +404,7 @@ it('asks for the submitter, then all run reviews, then an explicit overall concl
       operator: '张三',
     })
   );
-  expect(reviewRun).toHaveBeenCalledTimes(2);
+  expect(reviewRun).toHaveBeenCalledTimes(1);
 });
 
 it('requires evidence for an overall negative decision and allows restoring validity for a common issue', async () => {
@@ -464,6 +457,24 @@ it('requires evidence for an overall negative decision and allows restoring vali
   expect(mockedSave).toHaveBeenLastCalledWith(
     expect.objectContaining({ type: 'restore_valid', revision: 1 })
   );
+});
+
+it('shows only the operation timestamp in the history time column', async () => {
+  const entry = { ...confirmed.history[0], week_start: '2026-09-14' };
+  mockedFetch.mockResolvedValueOnce({
+    items: [{ ...confirmed, history: [entry] }],
+  });
+  render(page());
+  await openModal();
+  const dialog = within(screen.getByRole('dialog', { name: '痛点管理' }));
+  fireEvent.click(await dialog.findByRole('button', { name: /操作记录/ }));
+  expect(
+    dialog.getByRole('columnheader', { name: '操作时间' })
+  ).toBeInTheDocument();
+  expect(
+    dialog.getByRole('cell', { name: formatTrackingTime(entry.at) })
+  ).toBeInTheDocument();
+  expect(dialog.queryByText(/生效周/)).not.toBeInTheDocument();
 });
 
 it('enters automatic observation on confirmation and displays the refreshed repair result', async () => {

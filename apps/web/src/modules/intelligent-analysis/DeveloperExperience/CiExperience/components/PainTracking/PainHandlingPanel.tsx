@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Checkbox,
+  Collapse,
   Form,
   Input,
   Radio,
@@ -78,15 +79,9 @@ const ValidityDecision: React.FC<{
   valid?: boolean;
   disabled: boolean;
   labelId: string;
-  hintId?: string;
-}> = ({ valid, disabled, labelId, hintId }) => (
+}> = ({ valid, disabled, labelId }) => (
   <div className="max-w-2xl">
-    <div
-      role="radiogroup"
-      aria-labelledby={labelId}
-      aria-describedby={hintId}
-      aria-required="true"
-    >
+    <div role="radiogroup" aria-labelledby={labelId} aria-required="true">
       <Form.Item
         name="valid"
         noStyle
@@ -133,18 +128,14 @@ type DecisionActions = {
 const SavedValidityDecision: React.FC<
   DecisionActions & {
     labelId: string;
-    hintId?: string;
     operatorReady: boolean;
-    reviewComplete: boolean;
   }
 > = ({
   status,
   reason,
   saving,
   labelId,
-  hintId,
   operatorReady,
-  reviewComplete,
   onReasonChange,
   onAction,
 }) => {
@@ -159,7 +150,6 @@ const SavedValidityDecision: React.FC<
       <div
         role="group"
         aria-labelledby={labelId}
-        aria-describedby={hintId}
         className="flex flex-wrap gap-x-4"
       >
         <Checkbox
@@ -202,7 +192,6 @@ const SavedValidityDecision: React.FC<
               loading={saving}
               disabled={
                 actionsDisabled ||
-                !reviewComplete ||
                 selected === currentValid ||
                 (reasonRequired && !reason.trim())
               }
@@ -251,29 +240,18 @@ const SavedValidityDecision: React.FC<
 const PainHandlingPanel: React.FC<
   DecisionActions & {
     ready: boolean;
-    reviewComplete: boolean;
     operatorReady: boolean;
     operatorField: React.ReactNode;
     runReview: React.ReactNode;
     error: string;
   }
-> = ({
-  ready,
-  reviewComplete,
-  operatorReady,
-  operatorField,
-  runReview,
-  error,
-  ...actions
-}) => {
+> = ({ ready, operatorReady, operatorField, runReview, error, ...actions }) => {
   const [form] = Form.useForm<ValidityFormValues>();
   const valid = Form.useWatch('valid', form);
-  const runReviewLabelId = useId();
   const validityLabelId = useId();
-  const reviewHintId = useId();
   if (!ready && !runReview) return null;
   const awaitingDecision = actions.status === 'pending';
-  const canDecide = ready && operatorReady && reviewComplete && !actions.saving;
+  const canDecide = ready && operatorReady && !actions.saving;
   return (
     <PainModalSection
       title="问题审核"
@@ -297,39 +275,40 @@ const PainHandlingPanel: React.FC<
             <p className="text-xs text-slate-500">请先填写提交人。</p>
           )}
         </div>
-        <section
-          aria-labelledby={runReviewLabelId}
-          className="space-y-2 border-t border-slate-200 pt-4"
-        >
-          <RequiredFieldLabel id={runReviewLabelId}>
-            判据审核
-          </RequiredFieldLabel>
-          {runReview || (
-            <p className="text-sm text-slate-500">暂无可审核的判据</p>
-          )}
-        </section>
+        {runReview && (
+          <Collapse
+            ghost
+            size="small"
+            expandIconPosition="end"
+            className="ci-optional-reviews"
+            items={[
+              {
+                key: 'reviews',
+                label: (
+                  <span className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                    判据审核
+                    <span className="rounded-full bg-blue-50 px-2 text-xs font-normal leading-5 text-blue-700">
+                      可选
+                    </span>
+                  </span>
+                ),
+                children: runReview,
+              },
+            ]}
+          />
+        )}
         {(ready || error) && (
           <div className="space-y-2 border-t border-slate-200 pt-4">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <RequiredFieldLabel id={validityLabelId}>
                 是否为有效问题
               </RequiredFieldLabel>
-              {!reviewComplete && (
-                <p
-                  id={reviewHintId}
-                  role="status"
-                  className="text-xs text-slate-600"
-                >
-                  请先完成全部判据审核，再提交问题结论或更新处理状态。
-                </p>
-              )}
             </div>
             {ready && awaitingDecision && (
               <ValidityDecision
                 valid={valid}
                 disabled={!canDecide}
                 labelId={validityLabelId}
-                hintId={reviewComplete ? undefined : reviewHintId}
               />
             )}
             {ready && !awaitingDecision && (
@@ -337,9 +316,7 @@ const PainHandlingPanel: React.FC<
                 key={actions.status === 'invalid' ? 'invalid' : 'valid'}
                 {...actions}
                 labelId={validityLabelId}
-                hintId={reviewComplete ? undefined : reviewHintId}
                 operatorReady={operatorReady}
-                reviewComplete={reviewComplete}
               />
             )}
             {error && <Alert type="error" showIcon message={error} />}
@@ -347,6 +324,7 @@ const PainHandlingPanel: React.FC<
               <Button
                 type="primary"
                 htmlType="submit"
+                className="disabled:!cursor-not-allowed disabled:!border-slate-200 disabled:!bg-slate-100 disabled:!text-slate-500"
                 autoInsertSpace={false}
                 disabled={!canDecide || valid === undefined}
                 loading={actions.saving}

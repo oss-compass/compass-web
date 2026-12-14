@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react';
+import { DownOutlined } from '@ant-design/icons';
 import { Alert, Button, Popover, Radio } from 'antd';
 import { RESPONSIBLE_PARTIES, type ResponsibleParty } from './model';
 
@@ -17,20 +18,15 @@ const ResponsiblePartyField: React.FC<{
     <div
       role="group"
       aria-labelledby={labelId}
-      className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-rose-100 bg-white/70 px-3 py-1.5 text-sm leading-6"
+      className="flex flex-wrap items-center gap-2 text-sm leading-6"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span id={labelId} className="font-medium text-slate-700">
-          责任方
-        </span>
-        <span className="min-w-0 break-words font-semibold text-slate-700">
-          {current}
-        </span>
-      </div>
-
+      <span id={labelId} className="text-slate-500">
+        责任方
+      </span>
       <Popover
         trigger="click"
-        placement="bottomRight"
+        placement="bottomLeft"
+        arrow={false}
         title="选择责任方"
         open={open}
         destroyOnHidden
@@ -44,9 +40,12 @@ const ResponsiblePartyField: React.FC<{
           <div className="w-40 space-y-2">
             <div role="radiogroup" aria-label="新责任方">
               <Radio.Group
-                className="flex flex-col gap-2"
+                className="!flex flex-col gap-1"
                 disabled={disabled}
                 options={RESPONSIBLE_PARTIES.map((party) => ({
+                  className: `!m-0 rounded-md px-2 py-1.5 hover:bg-slate-50 ${
+                    party === current ? 'bg-blue-50' : ''
+                  }`,
                   label: party,
                   value: party,
                 }))}
@@ -63,12 +62,20 @@ const ResponsiblePartyField: React.FC<{
         }
       >
         <Button
+          aria-label={`更改责任方，当前为${current}`}
+          className="!inline-flex !h-8 min-w-[132px] max-w-full !items-center !justify-between !gap-3 !px-3"
           size="small"
           autoInsertSpace={false}
           disabled={disabled}
           aria-expanded={open}
         >
-          更改
+          <span className="truncate font-medium">{current}</span>
+          <DownOutlined
+            aria-hidden="true"
+            className={`text-xs text-slate-500 transition-transform ${
+              open ? 'rotate-180' : ''
+            }`}
+          />
         </Button>
       </Popover>
     </div>

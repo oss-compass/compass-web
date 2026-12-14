@@ -5,6 +5,7 @@ import {
   FilterFilled,
   HistoryOutlined,
   ReloadOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import PainTrackingStatusButton from '../../../components/PainTrackingStatusButton';
 import { getTrackingStatusMeta } from '../../../IssueContribution/components/PainTrackingModal/constants';
@@ -13,7 +14,6 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useRef,
   useState,
 } from 'react';
@@ -34,6 +34,7 @@ import { DIM_NAME, getProblemRecommendations } from '../../helpers';
 import CiPainDetails from '../CiPainDetails';
 import PainHandlingPanel, { OperatorField } from './PainHandlingPanel';
 import RunReviewTable, { usePainRunReviews } from './RunReviewTable';
+import PainModalSection from './PainModalSection';
 import ResponsiblePartyField from './ResponsiblePartyField';
 import { useTrackingOperator } from '../../../IssueContribution/components/PainTrackingModal/hooks';
 import {
@@ -189,34 +190,26 @@ const CiTrackingSteps: React.FC<{
 const PainInformation: React.FC<{
   problem: CiProblem;
   responsiblePartyField: React.ReactNode;
-}> = ({ problem, responsiblePartyField }) => {
-  const headingId = useId();
-  return (
-    <section
-      aria-labelledby={headingId}
-      className="min-w-0 rounded-lg border border-rose-100 bg-rose-50/80 px-4 py-3"
-    >
-      <h2 id={headingId} className="text-sm font-semibold text-rose-900">
-        痛点信息
-      </h2>
-      <p className="mt-2 break-words text-sm leading-relaxed text-rose-800">
-        {problem.title}
-      </p>
-      {responsiblePartyField}
-      <details
-        open={!problem.runs?.length}
-        className="mt-2.5 rounded-lg border border-rose-100 bg-white/70 px-3 py-1.5 text-sm leading-6"
-      >
-        <summary className="cursor-pointer rounded font-medium text-slate-700">
-          详情
-        </summary>
-        <div className="mt-2 break-words border-t border-rose-100 pt-2">
-          <CiPainDetails problem={problem} />
-        </div>
-      </details>
-    </section>
-  );
-};
+}> = ({ problem, responsiblePartyField }) => (
+  <PainModalSection title="痛点信息">
+    <p className="break-words text-base font-semibold leading-6 text-slate-900">
+      {problem.title}
+    </p>
+    {responsiblePartyField}
+    <details open={!problem.runs?.length} className="group text-sm leading-6">
+      <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg bg-slate-50 px-3 py-2 font-medium text-slate-700 hover:bg-slate-100 [&::-webkit-details-marker]:hidden">
+        痛点详情
+        <RightOutlined
+          aria-hidden="true"
+          className="text-xs text-slate-500 transition-transform group-open:rotate-90"
+        />
+      </summary>
+      <div className="min-w-0 px-3 py-3 [overflow-wrap:anywhere]">
+        <CiPainDetails problem={problem} />
+      </div>
+    </details>
+  </PainModalSection>
+);
 
 type PainColumnFilter<Value extends string> = {
   value: Value | null;
@@ -620,11 +613,7 @@ export const CiPainTrackingProvider: React.FC<{
   const record = selected ? records[trackingProblemKey(selected)] : undefined;
   const status = record?.status ?? 'pending';
   const reviewState = usePainRunReviews(selected ?? undefined);
-  const {
-    complete: reviewComplete,
-    context: reviewContext,
-    rows: reviewRows,
-  } = reviewState;
+  const { context: reviewContext, rows: reviewRows } = reviewState;
   const operatorIssue = validateOperator(operator);
   const showOperatorError = (message: string) => {
     setOperatorError(message);
@@ -647,10 +636,6 @@ export const CiPainTrackingProvider: React.FC<{
             : '请先填写提交人，再进行痛点判定'
           : invalidOperator
       );
-      return false;
-    }
-    if (!reviewComplete && nextAction !== 'reset' && !changingParty) {
-      setActionError('请先完成全部判据审核');
       return false;
     }
     if (nextAction === 'mark_invalid' && !nextReason.trim()) {
@@ -870,7 +855,6 @@ export const CiPainTrackingProvider: React.FC<{
             )}
             <PainHandlingPanel
               key={`handling:${trackingProblemKey(selected)}`}
-              reviewComplete={reviewComplete}
               operatorReady={!operatorIssue}
               ready={ready}
               status={status}
@@ -950,16 +934,9 @@ export const CiPainTrackingProvider: React.FC<{
                       scroll={{ x: 650 }}
                       columns={[
                         {
-                          title: '时间',
+                          title: '操作时间',
                           dataIndex: 'at',
-                          render: (value, entry) => (
-                            <>
-                              {formatTrackingTime(value)}
-                              {entry.week_start ? (
-                                <div>生效周：{entry.week_start}</div>
-                              ) : null}
-                            </>
-                          ),
+                          render: formatTrackingTime,
                           width: 150,
                         },
                         { title: '提交人', dataIndex: 'operator', width: 110 },
@@ -1000,6 +977,33 @@ export const CiPainTrackingProvider: React.FC<{
         ) : null}
       </Modal>
       <style jsx global>{`
+        .ci-pain-management-modal .ci-optional-reviews > .ant-collapse-item {
+          padding: 0 !important;
+        }
+        .ci-pain-management-modal
+          .ci-optional-reviews
+          > .ant-collapse-item
+          > .ant-collapse-header {
+          align-items: center;
+          padding: 8px 12px;
+          border-radius: 8px;
+          background: #f8fafc;
+          color: #64748b;
+        }
+        .ci-pain-management-modal
+          .ci-optional-reviews
+          > .ant-collapse-item
+          > .ant-collapse-header:hover {
+          background: #f1f5f9;
+          color: #2563eb;
+        }
+        .ci-pain-management-modal
+          .ci-optional-reviews
+          > .ant-collapse-item
+          > .ant-collapse-content
+          > .ant-collapse-content-box {
+          padding: 12px 0 0;
+        }
         .ci-pain-management .ci-pain-refresh.ant-btn,
         :is(.ci-pain-management-modal, .ci-pain-invalid-modal)
           :is(
