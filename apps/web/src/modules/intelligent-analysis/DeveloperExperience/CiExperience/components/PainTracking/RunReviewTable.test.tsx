@@ -238,7 +238,7 @@ test('reviews a single run in the pain table using the shared submitter', async 
   ).toBeInTheDocument();
   expect(
     screen.getByRole('columnheader', { name: '判据审核' })
-  ).toHaveTextContent('判据审核*');
+  ).toHaveTextContent(/^判据审核$/);
   fireEvent.click(
     screen.getByRole('button', { name: '执行记录 #1：判据正确' })
   );

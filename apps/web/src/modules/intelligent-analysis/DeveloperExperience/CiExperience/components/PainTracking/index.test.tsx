@@ -823,7 +823,12 @@ it('filters the unified list, resets filters and opens full descriptions or the 
   rerender(list(null, null));
   expect(screen.getByText('后端效率问题')).toBeInTheDocument();
   const legacyRow = screen.getByRole('row', { name: /后端效率问题/ });
-  expect(within(legacyRow).getAllByRole('cell', { name: '—' })).toHaveLength(2);
+  const headers = screen.getAllByRole('columnheader');
+  const cells = within(legacyRow).getAllByRole('cell');
+  for (const name of ['建议', '责任方', '责任人']) {
+    const header = screen.getByRole('columnheader', { name });
+    expect(cells[headers.indexOf(header)]).toHaveTextContent(/^—$/);
+  }
   fireEvent.click(
     screen.getByRole('button', { name: /后端效率问题 另一问题/ })
   );
