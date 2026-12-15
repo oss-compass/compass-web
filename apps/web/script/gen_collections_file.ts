@@ -1,18 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import fs from 'fs-extra';
-import simpleGit, { SimpleGitProgressEvent } from 'simple-git';
 import yaml from 'yaml';
 import Joi from 'joi';
-import throttle from 'lodash/throttle';
 import collectionConfig from './config.json';
-
-const log = throttle(console.log.bind(null), 100);
-
-const git = simpleGit({
-  progress({ method, stage, progress }: SimpleGitProgressEvent) {
-    log(`git.${method} ${stage} stage ${progress}% complete`);
-  },
-});
 
 const GIT_ADDRESS =
   'https://github.com/oss-compass/compass-projects-information.git';
@@ -28,11 +19,9 @@ const DIST_COLLECTIONS_JSON = './public/data/collections.json';
 async function cloneRepo() {
   console.log('clone repo...', GIT_ADDRESS);
   await fs.remove(LOCAL_PATH_REPO);
-  const res = await git.clone(GIT_ADDRESS, LOCAL_PATH_REPO, {});
-
-  if (res) {
-    console.log(res);
-  }
+  execFileSync('git', ['clone', '--progress', GIT_ADDRESS, LOCAL_PATH_REPO], {
+    stdio: 'inherit',
+  });
 }
 
 async function parseLevel1Yml() {
