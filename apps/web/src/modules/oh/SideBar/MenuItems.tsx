@@ -1,31 +1,48 @@
+import { lazy } from 'react';
 import type { MenuProps } from 'antd';
-import {
-  PieChartOutlined,
-  TeamOutlined,
-  ProjectOutlined,
-  FundOutlined,
-} from '@ant-design/icons';
+import { ProjectOutlined, FundOutlined } from '@ant-design/icons';
 
-import ContributeOverview from '@modules/oh/DataView/Contribute/ContributeOverview';
-import CodeStatistics from '@modules/oh/DataView/Contribute/CodeStatistics';
-import CommitterStatistics from '@modules/oh/DataView/Contribute/CommitterStatistics';
-import CommunityContributions from '@modules/oh/DataView/Contribute/CommunityContributions';
-import CommunityOverview from '@modules/oh/DataView/Community/CommunityOverview';
-import CommunityManagement from '@modules/oh/DataView/Community/CommunityManagement';
-import SigCenter from '@modules/oh/DataView/Community/SigCenter';
-import HatchReport from '@modules/oh/DataView/HatchingTreatment/Hatch/HatchReport';
-import HatchProject from '@modules/oh/DataView/HatchingTreatment/Hatch/HatchProject';
 import HatchTable from '@modules/oh/DataView/HatchingTreatment/Hatch/HatchTable';
-import SandboxReport from '@modules/oh/DataView/HatchingTreatment/Sandbox/SandboxReport';
-import SandboxProject from '@modules/oh/DataView/HatchingTreatment/Sandbox/SandboxProject';
-import SandboxTable from '@modules/oh/DataView/HatchingTreatment/Sandbox/SandboxTable';
-import UserWorkbench from '@modules/oh/DataView/HatchingTreatment/UserWorkbench';
-import ReportPage from '@modules/oh/DataView/HatchingTreatment/Hatch/Report/ReportPage';
-import GraduateReport from '@modules/oh/DataView/HatchingTreatment/Graduate/GraduateReport';
-import GraduateProject from '@modules/oh/DataView/HatchingTreatment/Graduate/GraduateProject';
-import GraduateTable from '@modules/oh/DataView/HatchingTreatment/Graduate/GraduateTable';
-import GraduationReport from '@modules/oh/DataView/HatchingTreatment/Graduate/Report/ReportPage';
-import SandboxReportPage from '@modules/oh/DataView/HatchingTreatment/Sandbox/Report/ReportPage';
+
+const HatchReport = lazy(
+  () => import('@modules/oh/DataView/HatchingTreatment/Hatch/HatchReport')
+);
+const HatchProject = lazy(
+  () => import('@modules/oh/DataView/HatchingTreatment/Hatch/HatchProject')
+);
+const SandboxReport = lazy(
+  () => import('@modules/oh/DataView/HatchingTreatment/Sandbox/SandboxReport')
+);
+const SandboxProject = lazy(
+  () => import('@modules/oh/DataView/HatchingTreatment/Sandbox/SandboxProject')
+);
+const SandboxTable = lazy(
+  () => import('@modules/oh/DataView/HatchingTreatment/Sandbox/SandboxTable')
+);
+const UserWorkbench = lazy(
+  () => import('@modules/oh/DataView/HatchingTreatment/UserWorkbench')
+);
+const ReportPage = lazy(
+  () => import('@modules/oh/DataView/HatchingTreatment/Hatch/Report/ReportPage')
+);
+const GraduateReport = lazy(
+  () => import('@modules/oh/DataView/HatchingTreatment/Graduate/GraduateReport')
+);
+const GraduateProject = lazy(
+  () =>
+    import('@modules/oh/DataView/HatchingTreatment/Graduate/GraduateProject')
+);
+const GraduateTable = lazy(
+  () => import('@modules/oh/DataView/HatchingTreatment/Graduate/GraduateTable')
+);
+const GraduationReport = lazy(
+  () =>
+    import('@modules/oh/DataView/HatchingTreatment/Graduate/Report/ReportPage')
+);
+const SandboxReportPage = lazy(
+  () =>
+    import('@modules/oh/DataView/HatchingTreatment/Sandbox/Report/ReportPage')
+);
 // import SelectionReport from '@modules/oh/DataView/HatchingTreatment/Selection/SelectionReport';
 // import SelectionProject from '@modules/oh/DataView/HatchingTreatment/Selection/SelectionProject';
 // import SelectionTable from '@modules/oh/DataView/HatchingTreatment/Selection/SelectionTable';
