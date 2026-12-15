@@ -13,12 +13,12 @@
   "license": "ISC",
   "dependencies": {
     "@oss-compass/ui": "*",
-    "next": "15.5.28",
+    "next": "15.5.29",
     "react": "19.0.3",
     "react-dom": "19.0.3"
   },
   "devDependencies": {
-    "@babel/core": "^7.22.9",
+    "@babel/core": "^7.29.6",
     "@storybook/addon-docs": "9.1.21",
     "@storybook/addon-links": "9.1.21",
     "@storybook/nextjs": "9.1.21",

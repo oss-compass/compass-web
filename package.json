@@ -20,7 +20,7 @@
     "esno": "^4.8.0",
     "fs-extra": "^11.1.0",
     "husky": "^8.0.1",
-    "joi": "^17.7.1",
+    "joi": "^17.13.8",
     "lint-staged": "^13.0.3",
     "patch-package": "^8.0.0",
     "prettier": "^2.7.1",
