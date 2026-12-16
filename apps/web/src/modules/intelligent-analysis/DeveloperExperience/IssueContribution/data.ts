@@ -205,6 +205,7 @@ export const fetchIssueOverviewTopPainsCsv = (
 ) =>
   fetchOverviewV2Csv('/top-pains/export-csv', {
     org: params.org,
+    currentOnly: params.currentOnly ? 'true' : undefined,
     repo: params.repo,
     team: params.team,
     group: params.group,
@@ -311,7 +312,7 @@ export type IssueOverviewV2TrendQuery = {
   repos?: string[];
   team?: string;
   weeks?: number;
-  metric?: 'score' | 'score90' | 'coverage' | 'closeRate';
+  metric?: 'score' | 'score90' | 'below80' | 'coverage' | 'closeRate';
 };
 
 export const fetchIssueOverviewTrends = async (
@@ -329,6 +330,8 @@ export const fetchIssueOverviewTrends = async (
 
 export type IssueOverviewV2TopPainsQuery = {
   org?: string;
+  /** 只查询各仓库最新报告中的当前痛点，排除历史闭环轮次。 */
+  currentOnly?: boolean;
   page?: number;
   pageSize?: number;
   repo?: string;
@@ -392,6 +395,7 @@ export const fetchIssueOverviewTopPainsV2 = async (
     '/top-pains',
     {
       ...params,
+      currentOnly: params.currentOnly ? 'true' : undefined,
       includeFilterOptions: params.includeFilterOptions ? 'true' : undefined,
       repos: params.repos?.length ? params.repos.join(',') : undefined,
       states: params.states?.length ? params.states.join(',') : undefined,

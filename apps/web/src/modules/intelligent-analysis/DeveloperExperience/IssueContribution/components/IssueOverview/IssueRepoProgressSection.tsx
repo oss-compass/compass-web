@@ -34,17 +34,15 @@ import dynamic from 'next/dynamic';
 
 const IssuePainDetailModal = dynamic(() => import('./IssuePainDetailModal'));
 
+const IssueReportIssuesModal = dynamic(
+  () => import('./IssueReportIssuesModal')
+);
+
 const REPO_PAGE_SIZE = 20;
 
 type ProgressView = 'team' | 'repo';
 type ProgressBucket = 'pending' | 'inProgress' | 'resolved';
-type TeamTableSortKey =
-  | 'name'
-  | 'repoCount'
-  | 'score'
-  | 'painTotal'
-  | 'closeRate'
-  | 'report';
+type TeamTableSortKey = 'name' | 'repoCount' | 'score' | 'nTotal' | 'report';
 type TableSortOrder = 'ascend' | 'descend' | null;
 
 type ProgressCounts = {
@@ -58,20 +56,20 @@ type DetailTarget =
       type: 'team';
       name: string;
       repos?: IssueOverviewRepo[];
-      bucket?: ProgressBucket;
+      bucket: ProgressBucket;
     }
   | {
       type: 'category';
       name: string;
       repos: IssueOverviewRepo[];
-      bucket?: ProgressBucket;
+      bucket: ProgressBucket;
     }
-  | { type: 'repo'; repo: IssueOverviewRepo; bucket?: ProgressBucket };
+  | { type: 'repo'; repo: IssueOverviewRepo; bucket: ProgressBucket };
 
 const PROGRESS_BUCKET_LABELS: Record<ProgressBucket, string> = {
   pending: '待处理',
   inProgress: '进行中',
-  resolved: '已闭环',
+  resolved: '累计已闭环',
 };
 
 type TeamRow = {
@@ -79,11 +77,10 @@ type TeamRow = {
   name: string;
   repoCount: number;
   score: number | null;
-  painTotal: number;
+  nTotal: number | null;
   painPending: number;
   painInProgress: number;
   painResolved: number;
-  closeRate: number;
   scoreTrend: number[];
   scoreTrendPeriods: string[];
   repos: IssueOverviewRepo[];
@@ -112,7 +109,7 @@ type Props = {
   onReadyChange?: (ready: boolean) => void;
 };
 
-const TEAM_COLUMN_WIDTHS = [64, 210, 110, 138, 230, 110, 100, 110] as const;
+const TEAM_COLUMN_WIDTHS = [64, 210, 110, 138, 230, 130, 110] as const;
 const TEAM_TABLE_WIDTH = TEAM_COLUMN_WIDTHS.reduce(
   (total, width) => total + width,
   0
@@ -155,18 +152,24 @@ export const matchesRepoFilters = (
   );
 };
 
+const totalIssues = (repos: IssueOverviewRepo[]) =>
+  repos.every((repo) => Number.isFinite(repo.reportIssueCount ?? repo.nTotal))
+    ? repos.reduce(
+        (sum, repo) => sum + (repo.reportIssueCount ?? repo.nTotal),
+        0
+      )
+    : null;
+
 export const buildAggregateRow = (
   name: string,
   repos: IssueOverviewRepo[]
 ): TeamRow => {
-  const painTotal = repos.reduce((sum, repo) => sum + repo.painTotal, 0);
   const painPending = repos.reduce((sum, repo) => sum + repo.painPending, 0);
   const painInProgress = repos.reduce(
     (sum, repo) => sum + repo.painInProgress,
     0
   );
   const painResolved = repos.reduce((sum, repo) => sum + repo.painResolved, 0);
-  const trackableTotal = painPending + painInProgress + painResolved;
   // 分队评分按仓库等权平均，与顶部 KPI、综合体验评分分布卡片保持同一口径；
   // 不用仓内 Issue 数加权，避免问题量大的仓库单方面左右分队整体体验分。
   const scoredRepos = repos.filter((repo) => repo.idxTotal != null);
@@ -196,11 +199,10 @@ export const buildAggregateRow = (
       ? scoredRepos.reduce((sum, repo) => sum + repo.idxTotal, 0) /
         scoredRepos.length
       : null,
-    painTotal,
+    nTotal: totalIssues(repos),
     painPending,
     painInProgress,
     painResolved,
-    closeRate: trackableTotal ? (painResolved / trackableTotal) * 100 : 100,
     scoreTrend,
     scoreTrendPeriods,
     repos,
@@ -264,8 +266,7 @@ const IssueRepoProgressSection: React.FC<Props> = ({
     repoShort: 'repo',
     teamName: 'team',
     idxTotal: 'score',
-    painTotal: 'painTotal',
-    closeRate: 'closeRate',
+    nTotal: 'nTotal',
     report: 'report',
   };
   const repoSortField =
@@ -277,6 +278,10 @@ const IssueRepoProgressSection: React.FC<Props> = ({
         : 'desc'
       : progressSortOrder;
 
+  const [issueTarget, setIssueTarget] = React.useState<{
+    name: string;
+    repos: IssueOverviewRepo[];
+  } | null>(null);
   const [detailTarget, setDetailTarget] = React.useState<DetailTarget | null>(
     null
   );
@@ -338,11 +343,17 @@ const IssueRepoProgressSection: React.FC<Props> = ({
   });
   const teamReposByName = React.useMemo(() => {
     const map = new Map<string, IssueOverviewRepo[]>();
+    // 未展开时从得分总览的最新报告目录汇总，避免逐团队请求报告。
+    for (const repo of scopedRepos) {
+      const group = map.get(repo.teamName);
+      if (group) group.push(repo);
+      else map.set(repo.teamName, [repo]);
+    }
     teamRepoQueries.forEach((query, index) => {
       if (query.data) map.set(teamItems[index]?.name, query.data);
     });
     return map;
-  }, [teamItems, teamRepoQueries]);
+  }, [scopedRepos, teamItems, teamRepoQueries]);
   const teamLoadingByName = React.useMemo(() => {
     const map = new Map<string, boolean>();
     teamRepoQueries.forEach((query, index) => {
@@ -452,11 +463,13 @@ const IssueRepoProgressSection: React.FC<Props> = ({
             name: team.name,
             repoCount: team.repoCount,
             score: team.score,
-            painTotal: team.painTotal,
+            nTotal:
+              expandedRepos.length === team.repoCount
+                ? totalIssues(expandedRepos)
+                : null,
             painPending: team.painPending,
             painInProgress: team.painInProgress,
             painResolved: team.painResolved,
-            closeRate: team.closeRate,
             scoreTrend: valid.map((item) => item.value),
             scoreTrendPeriods: valid.map((item) => item.period),
             repos: expandedRepos,
@@ -535,7 +548,7 @@ const IssueRepoProgressSection: React.FC<Props> = ({
   const progressHeader = React.useMemo(
     () => (
       <ProgressSortHeader
-        label="问题处理进展"
+        label="痛点处理进展"
         sortKey={progressSortKey}
         sortOrder={progressSortOrder}
         onSortKeyChange={(key) => {
@@ -567,10 +580,8 @@ const IssueRepoProgressSection: React.FC<Props> = ({
         switch (teamTableSort.key) {
           case 'score':
             return repo.idxTotal ?? -1;
-          case 'painTotal':
-            return repo.painTotal;
-          case 'closeRate':
-            return repo.painCloseRate;
+          case 'nTotal':
+            return repo.reportIssueCount ?? repo.nTotal ?? -1;
           case 'report':
             return reportSortName(repo);
           // 团队名称和仓库数在单仓行没有可比较的同名值，统一以仓库名
@@ -611,6 +622,7 @@ const IssueRepoProgressSection: React.FC<Props> = ({
     onBucketClick?: (bucket: ProgressBucket) => void
   ) => (
     <div
+      title="待处理和进行中取各仓库最新一期，已闭环为累计闭环痛点数"
       onClick={onBucketClick ? (event) => event.stopPropagation() : undefined}
     >
       <IssueProgressBar
@@ -625,11 +637,27 @@ const IssueRepoProgressSection: React.FC<Props> = ({
       />
     </div>
   );
-  const closeRateCell = (rate: number) => (
-    <span className="overview-close-rate-value text-sm font-semibold text-[var(--overview-slateDark)]">
-      {rate.toFixed(0)}%
-    </span>
-  );
+  const issueCountCell = (
+    count: number | null,
+    name: string,
+    repos: IssueOverviewRepo[]
+  ) => {
+    if (!Number.isFinite(count)) return '—';
+    if (!repos.length) return count;
+    return (
+      <button
+        type="button"
+        className="overview-table-link overview-table-link-strong"
+        title={`查看 ${name} 涉及的全部 Issue`}
+        onClick={(event) => {
+          event.stopPropagation();
+          setIssueTarget({ name, repos });
+        }}
+      >
+        {count}
+      </button>
+    );
+  };
   const repoScoreCell = React.useCallback(
     (repo: IssueOverviewRepo) => (
       <div className="overview-close-rate-cell">
@@ -757,35 +785,20 @@ const IssueRepoProgressSection: React.FC<Props> = ({
           ),
       },
       {
-        title: '问题数',
-        key: 'painTotal',
+        title: '涉及 Issues',
+        key: 'nTotal',
         sortOrder:
-          progressSortKey === 'none' && repoSort.key === 'painTotal'
+          progressSortKey === 'none' && repoSort.key === 'nTotal'
             ? repoSort.order
             : null,
-        width: 105,
+        width: 130,
         sorter: true,
-        render: (_value, record) => (
-          <button
-            type="button"
-            className="overview-table-link overview-table-link-strong"
-            onClick={() => openPainDetails({ type: 'repo', repo: record })}
-          >
-            {record.painTotal}
-          </button>
-        ),
-      },
-      {
-        title: '闭环率',
-        dataIndex: 'painCloseRate',
-        key: 'closeRate',
-        sortOrder:
-          progressSortKey === 'none' && repoSort.key === 'closeRate'
-            ? repoSort.order
-            : null,
-        width: 95,
-        sorter: true,
-        render: (value: number) => closeRateCell(value),
+        render: (_value, record) =>
+          issueCountCell(
+            record.reportIssueCount ?? record.nTotal,
+            record.repoShort,
+            [record]
+          ),
       },
       {
         title: '最新报告',
@@ -885,43 +898,18 @@ const IssueRepoProgressSection: React.FC<Props> = ({
           ),
       },
       {
-        title: '问题数',
-        key: 'painTotal',
+        title: '涉及 Issues',
+        key: 'nTotal',
         width: TEAM_COLUMN_WIDTHS[5],
-        sorter: (a, b) => a.painTotal - b.painTotal,
-        sortOrder:
-          teamTableSort.key === 'painTotal' ? teamTableSort.order : null,
-        render: (_value, record) => (
-          <button
-            type="button"
-            className="overview-table-link overview-table-link-strong"
-            onClick={(event) => {
-              event.stopPropagation();
-              openPainDetails({
-                type: 'team',
-                name: record.name,
-                repos: scopedTeamRepos(record),
-              });
-            }}
-          >
-            {record.painTotal}
-          </button>
-        ),
-      },
-      {
-        title: '闭环率',
-        dataIndex: 'closeRate',
-        key: 'closeRate',
-        width: TEAM_COLUMN_WIDTHS[6],
-        sorter: (a, b) => a.closeRate - b.closeRate,
-        sortOrder:
-          teamTableSort.key === 'closeRate' ? teamTableSort.order : null,
-        render: (value: number) => closeRateCell(value),
+        sorter: (a, b) => (a.nTotal ?? -1) - (b.nTotal ?? -1),
+        sortOrder: teamTableSort.key === 'nTotal' ? teamTableSort.order : null,
+        render: (_value, record) =>
+          issueCountCell(record.nTotal, record.name, record.repos),
       },
       {
         title: '最新报告',
         key: 'report',
-        width: TEAM_COLUMN_WIDTHS[7],
+        width: TEAM_COLUMN_WIDTHS[6],
         sorter: (a, b) =>
           teamReportSortName(a).localeCompare(teamReportSortName(b), 'zh-CN'),
         sortOrder: teamTableSort.key === 'report' ? teamTableSort.order : null,
@@ -969,16 +957,9 @@ const IssueRepoProgressSection: React.FC<Props> = ({
         )}
       </td>
       <td className="overview-expanded-cell">
-        <button
-          type="button"
-          className="overview-table-link overview-table-link-strong"
-          onClick={() => openPainDetails({ type: 'repo', repo })}
-        >
-          {repo.painTotal}
-        </button>
-      </td>
-      <td className="overview-expanded-cell">
-        {closeRateCell(repo.painCloseRate)}
+        {issueCountCell(repo.reportIssueCount ?? repo.nTotal, repo.repoShort, [
+          repo,
+        ])}
       </td>
       <td className="overview-expanded-cell">
         <Link
@@ -1100,28 +1081,11 @@ const IssueRepoProgressSection: React.FC<Props> = ({
                           : '-'}
                       </td>
                       <td className="overview-expanded-cell">
-                        {section.repos.length ? (
-                          <button
-                            type="button"
-                            className="overview-table-link overview-table-link-strong"
-                            onClick={() =>
-                              openPainDetails({
-                                type: 'category',
-                                name: section.label,
-                                repos: section.repos,
-                              })
-                            }
-                          >
-                            {aggregate.painTotal}
-                          </button>
-                        ) : (
-                          0
+                        {issueCountCell(
+                          aggregate.nTotal,
+                          section.label,
+                          section.repos
                         )}
-                      </td>
-                      <td className="overview-expanded-cell">
-                        {section.repos.length
-                          ? closeRateCell(aggregate.closeRate)
-                          : '-'}
                       </td>
                       <td className="overview-expanded-cell">
                         {latestRepo ? (
@@ -1270,7 +1234,7 @@ const IssueRepoProgressSection: React.FC<Props> = ({
               }
               pagination={false}
               tableLayout="fixed"
-              scroll={{ x: 1152 }}
+              scroll={{ x: 1082 }}
               locale={{
                 emptyText:
                   repoQuery.isError && !repoFilter ? '' : '暂无匹配仓库',
@@ -1293,6 +1257,13 @@ const IssueRepoProgressSection: React.FC<Props> = ({
           </>
         )}
       </OverviewRepoComparison>
+      {issueTarget && (
+        <IssueReportIssuesModal
+          {...issueTarget}
+          org={org}
+          onClose={() => setIssueTarget(null)}
+        />
+      )}
       {detailTarget !== null && (
         <IssuePainDetailModal
           open={detailTarget !== null}
@@ -1301,20 +1272,11 @@ const IssueRepoProgressSection: React.FC<Props> = ({
           stageOptions={stageOptions}
           org={org}
           reportHref={reportHref}
-          title={
-            detailTarget
-              ? `${
-                  detailTarget.type === 'team' ||
-                  detailTarget.type === 'category'
-                    ? detailTarget.name
-                    : detailTarget.repo.repoShort
-                } · ${
-                  detailTarget.bucket
-                    ? PROGRESS_BUCKET_LABELS[detailTarget.bucket]
-                    : '问题数'
-                }`
-              : '问题详情'
-          }
+          title={`${
+            detailTarget.type === 'repo'
+              ? detailTarget.repo.repoShort
+              : detailTarget.name
+          } · ${PROGRESS_BUCKET_LABELS[detailTarget.bucket]}`}
         />
       )}
     </>

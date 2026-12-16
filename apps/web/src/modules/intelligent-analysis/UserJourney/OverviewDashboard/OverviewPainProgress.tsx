@@ -68,7 +68,7 @@ const OverviewPainProgress: React.FC<{
     {!embedded && (
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <div className="text-[16px] font-extrabold leading-6 text-[var(--overview-text)]">
-          痛点问题进展及趋势
+          本期痛点问题进展及趋势
         </div>
         {headerActions}
       </div>
@@ -213,7 +213,7 @@ const OverviewPainProgress: React.FC<{
         container-type: inline-size;
       }
       .ov-row {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-columns: repeat(${cards.length}, minmax(0, 1fr));
       }
       @container (max-width: 1000px) {
         .ov-row {

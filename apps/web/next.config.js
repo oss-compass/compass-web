@@ -14,6 +14,8 @@ const withBundleAnalyzer = require('@next/bundle-analyzer')({
 const silent = !process.env.SENTRY_LOG_ENABLE;
 
 const nextConfig = {
+  // 避免本地构建的静态页面覆盖正在运行的开发服务。
+  distDir: process.env.NODE_ENV === 'development' ? '.next-dev' : '.next',
   // assetPrefix: '/intelligent-analysis-assets',
   reactStrictMode: false,
   transpilePackages: [

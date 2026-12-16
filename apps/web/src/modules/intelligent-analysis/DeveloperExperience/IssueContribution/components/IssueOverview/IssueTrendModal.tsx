@@ -101,11 +101,12 @@ const IssueTrendModal: React.FC<IssueTrendModalProps> = ({
   const isPercent = trend?.unit === '%';
   const axisTitle = React.useMemo(() => {
     const title = trend?.title ?? '';
+    if (trend?.unit === '个') return '闭环问题数';
     if (title.includes('Issue')) return '涉及 Issue 数';
     if (title.includes('仓')) return '仓库数';
     if (isPercent) return '百分比';
     return '综合体验评分';
-  }, [isPercent, trend?.title]);
+  }, [isPercent, trend?.title, trend?.unit]);
 
   return (
     <Modal
@@ -165,7 +166,9 @@ const IssueTrendModal: React.FC<IssueTrendModalProps> = ({
             height={trend.height ?? 290}
             axisTitle={axisTitle}
             tooltipLabel={axisTitle}
-            valueType={isPercent ? 'percent' : 'score'}
+            valueType={
+              trend.unit === '个' ? 'count' : isPercent ? 'percent' : 'score'
+            }
             integerScale
             fitContainerHeight
             minScale={activeSeries?.minScale}

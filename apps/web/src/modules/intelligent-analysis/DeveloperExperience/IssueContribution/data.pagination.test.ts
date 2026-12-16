@@ -56,6 +56,7 @@ it('sends sorting and combined pain filters with the requested page', async () =
     json: async () => ({ total: 0, items: [] }),
   });
   await fetchIssueOverviewTopPainsV2({
+    currentOnly: true,
     page: 3,
     pageSize: 10,
     team: 'Team A',
@@ -67,6 +68,7 @@ it('sends sorting and combined pain filters with the requested page', async () =
   const params = new URL(fetchMock.mock.calls[0][0], 'http://localhost')
     .searchParams;
   expect(Object.fromEntries(params)).toMatchObject({
+    currentOnly: 'true',
     page: '3',
     pageSize: '10',
     team: 'Team A',
@@ -82,6 +84,7 @@ it('exports all combined filters and sorting without sending pagination', async 
     await import('./data');
   fetchMock.mockResolvedValue({ ok: true });
   await fetchIssueOverviewTopPainsCsv({
+    currentOnly: true,
     org: 'cann',
     page: 4,
     pageSize: 10,
@@ -98,6 +101,7 @@ it('exports all combined filters and sorting without sending pagination', async 
   const url = new URL(fetchMock.mock.calls[0][0], 'http://localhost');
   expect(url.pathname).toContain('/top-pains/export-csv');
   expect(Object.fromEntries(url.searchParams)).toEqual({
+    currentOnly: 'true',
     org: 'cann',
     team: 'T',
     repos: 'a,b',

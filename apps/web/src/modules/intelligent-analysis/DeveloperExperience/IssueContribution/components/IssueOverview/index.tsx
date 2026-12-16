@@ -12,7 +12,6 @@ import { RightOutlined } from '@ant-design/icons';
 import { buildIssueRepoManagementHref } from '../../../routes';
 import OperationGuide from '../../../components/OperationGuide';
 import IssueTrendSparkline from './IssueTrendSparkline';
-import { getWeeklyClosureData } from './weeklyClosure';
 import { useIssuePainSummaryQuery } from './useIssuePainSummaryQuery';
 import {
   fetchIssueOverviewFrequentPains,
@@ -24,11 +23,7 @@ import {
   IssueScoreDistribution,
 } from './IssueScoreInsights';
 
-import type {
-  IssueOverviewV2PainSummary,
-  IssueOverviewV2Summary,
-  IssueOverviewV2Trend,
-} from '../../types';
+import type { IssueOverviewV2Summary, IssueOverviewV2Trend } from '../../types';
 import type {
   IssueTrendGranularity,
   IssueTrendModalData,
@@ -110,25 +105,23 @@ type Kpi = {
   value: string;
   trend?: IssueOverviewV2Trend;
   trendMax?: number;
-  trendUnit?: string;
   monthlyMode: 'average' | 'last';
   trendNote?: string;
 };
 
 const buildKpis = ({
   summary,
-  painSummary,
   scoreTrend,
   score90Trend,
+  below80Trend,
   coverageTrend,
 }: {
   summary?: IssueOverviewV2Summary;
-  painSummary?: IssueOverviewV2PainSummary;
   scoreTrend?: IssueOverviewV2Trend;
   score90Trend?: IssueOverviewV2Trend;
+  below80Trend?: IssueOverviewV2Trend;
   coverageTrend?: IssueOverviewV2Trend;
 }): Kpi[] => {
-  const closure = getWeeklyClosureData(painSummary);
   return [
     {
       label: '综合体验评分',
@@ -138,17 +131,15 @@ const buildKpis = ({
       monthlyMode: 'average',
     },
     {
-      label: '闭环情况',
-      value: closure.value,
-      trend: closure.trend,
-      trendMax: 100,
-      trendUnit: '%',
-      monthlyMode: 'last',
-    },
-    {
       label: '达成 90 分以上仓数',
       value: summary ? String(summary.score90PlusRepoCount) : '-',
       trend: score90Trend,
+      monthlyMode: 'last',
+    },
+    {
+      label: '低于 80 分仓库数',
+      value: summary ? String(summary.below80RepoCount) : '-',
+      trend: below80Trend,
       monthlyMode: 'last',
     },
     {
@@ -211,6 +202,13 @@ const IssueOverview: React.FC<IssueOverviewProps> = ({ org }) => {
     queryKey: ['issue-overview-v2-trend', org, 'score90'],
     queryFn: ({ signal }) =>
       fetchIssueOverviewTrends({ org, weeks: 104, metric: 'score90' }, signal),
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+  const below80TrendQuery = useQuery({
+    queryKey: ['issue-overview-v2-trend', org, 'below80'],
+    queryFn: ({ signal }) =>
+      fetchIssueOverviewTrends({ org, weeks: 104, metric: 'below80' }, signal),
     staleTime: 0,
     refetchOnMount: 'always',
   });
@@ -330,9 +328,9 @@ const IssueOverview: React.FC<IssueOverviewProps> = ({ org }) => {
   const painSummary = painSummaryQuery.data;
   const kpis = buildKpis({
     summary,
-    painSummary,
     scoreTrend: scoreTrendQuery.data,
     score90Trend: score90TrendQuery.data,
+    below80Trend: below80TrendQuery.data,
     coverageTrend: coverageTrendQuery.data,
   });
 
@@ -345,6 +343,7 @@ const IssueOverview: React.FC<IssueOverviewProps> = ({ org }) => {
     !scoreTrendQuery.isLoading,
     painSummary?.periodsReady !== false,
     !score90TrendQuery.isLoading,
+    !below80TrendQuery.isLoading,
     !coverageTrendQuery.isLoading,
     !summaryQuery.isError,
     !insightsQuery.isError,
@@ -363,6 +362,7 @@ const IssueOverview: React.FC<IssueOverviewProps> = ({ org }) => {
         style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}
       >
         {kpis.map((kpi) => {
+          const isLoading = summaryQuery.isLoading;
           const values = kpi.trend?.values ?? [];
           const periods = kpi.trend?.periods ?? [];
           const monthlyTrend = kpi.trend?.monthly
@@ -375,7 +375,7 @@ const IssueOverview: React.FC<IssueOverviewProps> = ({ org }) => {
             <div key={kpi.label} className="bottom-metric">
               <div className="bm-label">{kpi.label}</div>
               <div className="bm-value">
-                {summaryQuery.isLoading && kpi.label !== '闭环情况' ? (
+                {isLoading ? (
                   <Skeleton
                     active
                     title={false}
@@ -395,7 +395,6 @@ const IssueOverview: React.FC<IssueOverviewProps> = ({ org }) => {
                           ? undefined
                           : '跨仓聚合 · 时间升序',
                       height: kpi.label === '综合体验评分' ? 340 : undefined,
-                      unit: kpi.trendUnit,
                       values,
                       labels: periods.map(shortPeriod),
                       periods,

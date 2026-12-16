@@ -123,6 +123,26 @@ const renderModal = async () => {
   };
 };
 
+it('uses the passed status even when a cached row contains a round label', async () => {
+  fetchPains.mockResolvedValue({
+    items: [
+      {
+        key: 'passed',
+        trackingType: 'fix',
+        trackingStatus: 5,
+        trackingStatusLabel: '第 2 轮已闭环',
+      } as IssueOverviewTopPain,
+    ],
+    total: 1,
+    page: 1,
+    pageSize: 10,
+    filterOptions: { stages: [], prios: [], states: ['resolved'] },
+  });
+  await renderModal();
+  expect(await screen.findByText('已复测通过')).toBeInTheDocument();
+  expect(screen.queryByText(/轮已闭环/)).not.toBeInTheDocument();
+});
+
 it('filters concrete statuses within all 61 entry rows and restores the entry on all', async () => {
   const { client } = await renderModal();
   fireEvent.click(await screen.findByTitle('2'));

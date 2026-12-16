@@ -1,6 +1,8 @@
 import type { IssueOverviewV2PainSummary } from '../../types';
 import { getWeeklyClosureData } from './weeklyClosure';
 
+const week = '2026-10-19_to_2026-10-25';
+const next = '2026-10-26_to_2026-11-01';
 const summary: IssueOverviewV2PainSummary = {
   total: 637,
   counts: { resolved: 9, historical: 216 },
@@ -8,154 +10,49 @@ const summary: IssueOverviewV2PainSummary = {
   priorities: [],
   repoOptions: [],
   stageOptions: [],
-  periodsReady: true,
   periods: [
     {
-      period: '2026-10-26_to_2026-11-01',
+      period: next,
       total: 20,
-      counts: { resolved: 8, historical: 4 },
-      closeRate: 50,
+      counts: { resolved: 8 },
+      closeRate: 40,
       priorities: [],
     },
     {
-      period: '2026-10-19_to_2026-10-25',
+      period: week,
       total: 10,
       counts: { resolved: 3 },
       closeRate: 30,
       priorities: [],
     },
   ],
+  weeklyClosures: [
+    { period: week, count: 8 },
+    { period: next, count: 0 },
+  ],
+  undatedClosures: 1,
 };
 
-it('keeps cumulative card totals while both charts use weekly data', () => {
+it('shows cumulative rounds and plots only newly completed rounds each week', () => {
   const result = getWeeklyClosureData(summary);
-  expect(result.value).toBe('9 / 421');
-  expect(result.trend.values).toEqual([30, 50]);
-  expect(result.trend.periods).toEqual([
-    '2026-10-19_to_2026-10-25',
-    '2026-10-26_to_2026-11-01',
-  ]);
-  expect(result.trend.values[1]).toBe((8 / 16) * 100);
-  expect(result.periods[1].closeRate).toBe(result.trend.values[1]);
-  expect(result.trend.monthly).toEqual({
-    periods: ['2026-10', '2026-11'],
-    values: [30, 50],
-  });
-  expect(summary.periods[0].period).toBe('2026-10-26_to_2026-11-01');
+  expect(result.value).toBe('9');
+  expect(result.trend).toEqual({ periods: [week, next], values: [8, 0] });
+  expect(result.note).toBe('按北京时间周一至周日统计每周闭环的问题数。');
+  expect(result.periods.map((p) => p.closeRate)).toEqual([30, 40]);
+  expect(summary.periods[0].period).toBe(next);
 });
 
-it('does not dilute an earlier week when later week pains increase', () => {
-  const result = getWeeklyClosureData({
-    ...summary,
-    periods: [
-      ...summary.periods,
-      {
-        period: '2026-11-02_to_2026-11-08',
-        total: 100,
-        counts: { resolved: 0 },
-        closeRate: 0,
-        priorities: [],
-      },
-    ],
-  });
-  expect(result.value).toBe('9 / 421');
-  expect(result.trend.values).toEqual([30, 50, 0]);
-});
-
-it('keeps cumulative card data available while weekly data is unavailable', () => {
+it('does not substitute weekly snapshot rates when the new trend is unavailable', () => {
   for (const data of [
-    undefined,
-    { ...summary, periods: [] },
+    { ...summary, weeklyClosures: undefined },
     { ...summary, periodsReady: false },
   ]) {
-    const result = getWeeklyClosureData(data);
-    expect(result.value).toBe(data ? '9 / 421' : '-');
-    expect(result.trend.values).toEqual([]);
-    expect(result.periods).toEqual([]);
+    expect(getWeeklyClosureData(data).trend.values).toEqual([]);
+    expect(getWeeklyClosureData(data).value).toBe('9');
   }
 });
 
-it('aggregates every week of the month instead of taking the last week', () => {
-  const result = getWeeklyClosureData({
-    ...summary,
-    periods: [
-      ...summary.periods,
-      {
-        period: '2026-10-12_to_2026-10-18',
-        total: 10,
-        counts: { resolved: 8 },
-        closeRate: 80,
-        priorities: [],
-      },
-    ],
-  });
-  expect(result.trend.values).toEqual([80, 30, 50]);
-  expect(result.trend.monthly).toEqual({
-    periods: ['2026-10', '2026-11'],
-    values: [55, 50],
-  });
-});
-
-it('uses summed counts rather than averaging weekly rates and excludes historical pains', () => {
-  const result = getWeeklyClosureData({
-    ...summary,
-    periods: [
-      {
-        period: '2026-10-05_to_2026-10-11',
-        total: 20,
-        counts: { resolved: 10, historical: 10 },
-        closeRate: 100,
-        priorities: [],
-      },
-      {
-        period: '2026-10-12_to_2026-10-18',
-        total: 90,
-        counts: { resolved: 0 },
-        closeRate: 0,
-        priorities: [],
-      },
-      {
-        period: '2026-10-19_to_2026-10-25',
-        total: 10,
-        counts: { historical: 10 },
-        closeRate: 0,
-        priorities: [],
-      },
-    ],
-  });
-  expect(result.trend.monthly).toEqual({ periods: ['2026-10'], values: [10] });
-  expect(result.value).toBe('9 / 421');
-});
-
-it('rounds the monthly ratio once after summing counts and handles empty denominators', () => {
-  const result = getWeeklyClosureData({
-    ...summary,
-    periods: [
-      {
-        period: '2026-10-05_to_2026-10-11',
-        total: 3,
-        counts: { resolved: 1 },
-        closeRate: 33.3,
-        priorities: [],
-      },
-      {
-        period: '2026-10-12_to_2026-10-18',
-        total: 3,
-        counts: { resolved: 3 },
-        closeRate: 100,
-        priorities: [],
-      },
-      {
-        period: '2026-11-02_to_2026-11-08',
-        total: 1,
-        counts: { historical: 1 },
-        closeRate: 0,
-        priorities: [],
-      },
-    ],
-  });
-  expect(result.trend.monthly).toEqual({
-    periods: ['2026-10', '2026-11'],
-    values: [66.7, 0],
-  });
+it('distinguishes loading from a real zero', () => {
+  expect(getWeeklyClosureData().value).toBe('-');
+  expect(getWeeklyClosureData({ ...summary, counts: {} }).value).toBe('0');
 });

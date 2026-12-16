@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { FilterFilled } from '@ant-design/icons';
 import { Alert, Dropdown, Modal, Pagination, Radio, Tooltip } from 'antd';
 import { useQuery } from '@tanstack/react-query';
+import { IssuePainTrackingStatus } from '../../types';
 import type {
   IssueOverviewTopPain,
   IssueOverviewV2PainDetail,
@@ -69,7 +70,9 @@ const getPainStateMeta = (item: IssueOverviewTopPain) => {
   return getTrackingStatusMeta(
     item.trackingStatus,
     item.trackingType,
-    item.trackingStatusLabel
+    item.trackingStatus === IssuePainTrackingStatus.PASSED
+      ? undefined
+      : item.trackingStatusLabel
   );
 };
 
@@ -269,6 +272,7 @@ const IssuePainDetailModal: React.FC<Props> = ({
     open,
     baseRepoKey,
     baseStateKey,
+    query.currentOnly,
     query.group,
     query.prio,
     query.repo,
@@ -286,15 +290,7 @@ const IssuePainDetailModal: React.FC<Props> = ({
     queryKey: [
       'issue-overview-v2-top-pains',
       orgKey,
-      query.group ?? '',
-      query.repo ?? '',
-      baseRepoKey,
-      query.team ?? '',
-      query.prio ?? '',
-      query.stage ?? '',
-      query.trackingStatus ?? '',
-      query.state ?? '',
-      baseStateKey,
+      query,
       effectiveStageFilter,
       effectivePrioFilter,
       effectiveStateFilter,
@@ -648,17 +644,21 @@ const IssuePainDetailModal: React.FC<Props> = ({
                         />
                       </td>
                       <td className="px-1.5 py-3">
-                        <Link
-                          href={reportHref(
-                            item.community,
-                            item.period,
-                            item.stageId,
-                            item.painId
-                          )}
-                          className="overview-table-link text-[var(--overview-blue)] hover:text-[var(--overview-blueDark)]"
-                        >
-                          {reportDateLabel(item.period)}
-                        </Link>
+                        {item.period ? (
+                          <Link
+                            href={reportHref(
+                              item.community,
+                              item.period,
+                              item.stageId,
+                              item.painId
+                            )}
+                            className="overview-table-link text-[var(--overview-blue)] hover:text-[var(--overview-blueDark)]"
+                          >
+                            {reportDateLabel(item.period)}
+                          </Link>
+                        ) : (
+                          '--'
+                        )}
                       </td>
                     </tr>
                   ))

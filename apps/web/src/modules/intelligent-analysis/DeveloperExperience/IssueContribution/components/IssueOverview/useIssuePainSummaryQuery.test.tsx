@@ -21,6 +21,7 @@ const ready: IssueOverviewV2PainSummary = {
   repoOptions: [],
   stageOptions: [],
   periodsReady: true,
+  weeklyClosures: [{ period: '2026-10-19_to_2026-10-25', count: 1 }],
   periods: [
     {
       period: '2026-10-19_to_2026-10-25',
@@ -68,7 +69,7 @@ it('polls pending snapshots, updates the shared trends and stops when ready', as
   expect(fetchSummary).toHaveBeenCalledTimes(2);
   await advancePoll();
   await waitFor(() => expect(result.current.data).toEqual(ready));
-  expect(getWeeklyClosureData(result.current.data).trend.values).toEqual([25]);
+  expect(getWeeklyClosureData(result.current.data).trend.values).toEqual([1]);
   await advancePoll();
   expect(fetchSummary).toHaveBeenCalledTimes(3);
   expect(fetchSummary).toHaveBeenLastCalledWith('cann', expect.anything());

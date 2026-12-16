@@ -1,6 +1,6 @@
 import OverviewPainProgress from '../../../../UserJourney/OverviewDashboard/OverviewPainProgress';
 import React from 'react';
-import { Segmented, Table, Tooltip } from 'antd';
+import { Empty, Segmented, Table, Tooltip } from 'antd';
 import type { TableProps } from 'antd';
 import {
   TrendChart,
@@ -94,9 +94,6 @@ export const IssuePainProgressOverview: React.FC<ProgressProps> = ({
     kind: 'weeks',
     weeks: 7,
   });
-  const counts = summary.counts;
-  const total = summary.total;
-  const closeRate = summary.closeRate;
   const allPeriods = React.useMemo(
     () => getWeeklyClosureData(summary).periods.map((point) => point.period),
     [summary]
@@ -136,48 +133,42 @@ export const IssuePainProgressOverview: React.FC<ProgressProps> = ({
       };
     });
   }, [periods, summary]);
+  if (!summary.current) {
+    return <Empty description="本期统计暂不可用" />;
+  }
+  const { counts, total, priorities } = summary.current;
   const cards = [
     {
-      label: '问题总数',
+      label: '本期痛点总数',
+      hint: '本期待处理、进行中、已闭环和需关注的历史感知痛点之和。',
       value: total,
       state: undefined,
       valueClassName: '',
-      clickable: true,
     },
     {
-      label: '待处理',
+      label: '本期待处理',
       value: counts.pending ?? 0,
       state: 'pending' as const,
       valueClassName: 'ov-value-pending',
-      clickable: true,
     },
     {
-      label: '进行中',
+      label: '本期进行中',
       value: counts.inProgress ?? 0,
       state: 'inProgress' as const,
       valueClassName: 'ov-value-blue',
-      clickable: true,
     },
     {
-      label: '已闭环',
+      label: '本期已闭环',
+      hint: '各仓库最新一期报告中，经处理后已复测通过的痛点数。',
       value: counts.resolved ?? 0,
       state: 'resolved' as const,
       valueClassName: 'ov-value-green',
-      clickable: true,
     },
     {
       label: '历史感知痛点（需关注）',
       value: counts.historical ?? 0,
       state: 'historical' as const,
       valueClassName: '',
-      clickable: true,
-    },
-    {
-      label: '闭环率',
-      value: `${closeRate.toFixed(1)}%`,
-      state: undefined,
-      valueClassName: '',
-      clickable: false,
     },
   ];
 
@@ -186,12 +177,10 @@ export const IssuePainProgressOverview: React.FC<ProgressProps> = ({
       <OverviewPainProgress
         cards={cards.map((card) => ({
           ...card,
-          onClick: card.clickable
-            ? () => setDetail({ title: card.label, state: card.state })
-            : undefined,
+          onClick: () => setDetail({ title: card.label, state: card.state }),
         }))}
         priorities={PRIORITIES.map((priority) => {
-          const summaryPriority = summary.priorities.find(
+          const summaryPriority = priorities.find(
             (item) => item.priority === priority.key
           );
           const counts = summaryPriority?.counts ?? {};
@@ -205,6 +194,7 @@ export const IssuePainProgressOverview: React.FC<ProgressProps> = ({
             rate: total ? ((counts.resolved ?? 0) / total) * 100 : 100,
           };
         })}
+        priorityTitle="本期各优先级问题闭环进展"
         states={PROGRESS_STATES}
         onOpen={(state, prio) =>
           setDetail({
@@ -254,7 +244,12 @@ export const IssuePainProgressOverview: React.FC<ProgressProps> = ({
         <IssuePainDetailModal
           open={!!detail}
           onClose={() => setDetail(null)}
-          query={{ org, state: detail?.state, prio: detail?.prio }}
+          query={{
+            org,
+            currentOnly: true,
+            state: detail.state,
+            prio: detail.prio,
+          }}
           stageOptions={summary.stageOptions}
           org={org}
           reportHref={reportHref}

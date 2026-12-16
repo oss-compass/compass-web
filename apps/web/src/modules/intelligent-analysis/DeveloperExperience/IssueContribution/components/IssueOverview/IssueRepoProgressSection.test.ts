@@ -44,17 +44,12 @@ describe('community contribution repository filters', () => {
 });
 
 describe('community contribution category aggregation', () => {
-  it('keeps historical pains in totals but excludes them from closure rates', () => {
+  it('keeps missing Issue counts distinct from zero', () => {
     const result = buildAggregateRow('team', [
-      repo('a', {
-        painTotal: 5,
-        painHistorical: 3,
-        painPending: 1,
-        painResolved: 1,
-      }),
+      repo('a', { nTotal: 7 }),
+      repo('b', { nTotal: undefined }),
     ]);
-    expect(result.painTotal).toBe(5);
-    expect(result.closeRate).toBe(50);
+    expect(result.nTotal).toBeNull();
   });
   it('averages repository scores equally and sums all-priority progress fields', () => {
     const result = buildAggregateRow('aal（领域加速库）', [
@@ -78,11 +73,10 @@ describe('community contribution category aggregation', () => {
       name: 'aal（领域加速库）',
       repoCount: 2,
       score: 75,
-      painTotal: 5,
+      nTotal: 4,
       painPending: 1,
       painInProgress: 1,
       painResolved: 3,
-      closeRate: 60,
     });
   });
 
@@ -116,8 +110,7 @@ describe('community contribution category aggregation', () => {
     expect(buildAggregateRow('render（可微渲染）', [])).toMatchObject({
       repoCount: 0,
       score: null,
-      painTotal: 0,
-      closeRate: 100,
+      nTotal: 0,
       scoreTrend: [],
       scoreTrendPeriods: [],
       repos: [],
@@ -127,11 +120,16 @@ describe('community contribution category aggregation', () => {
   it('excludes unscored repositories from the denominator but keeps their issues', () => {
     const result = buildAggregateRow('team', [
       repo('valid', { idxTotal: 80, nTotal: 1 }),
-      repo('excluded', { idxTotal: null, nTotal: 100, painTotal: 2 }),
+      repo('excluded', {
+        idxTotal: null,
+        nTotal: 40,
+        reportIssueCount: 100,
+        painTotal: 2,
+      }),
     ]);
     expect(result.score).toBe(80);
     expect(result.repoCount).toBe(2);
-    expect(result.painTotal).toBe(2);
+    expect(result.nTotal).toBe(101);
     expect(
       buildAggregateRow('empty', [repo('excluded', { idxTotal: null })]).score
     ).toBeNull();

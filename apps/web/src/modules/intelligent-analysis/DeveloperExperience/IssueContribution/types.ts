@@ -566,6 +566,7 @@ export type IssueOverviewRepo = {
   grade: string;
   deltaTotal: string;
   nTotal: number;
+  reportIssueCount?: number;
   nOpen: number;
   nClosed: number;
   closeRate: number;
@@ -640,6 +641,7 @@ export type IssueOverviewV2Summary = {
   repoCount: number;
   scoredRepoCount: number;
   score90PlusRepoCount: number;
+  below80RepoCount: number;
   updatedAt?: string | null;
 };
 
@@ -673,11 +675,16 @@ export type IssueOverviewV2PainPeriod = {
 };
 
 export type IssueOverviewV2PainSummary = {
+  /** 各仓库最新报告的痛点进展。weekStart 仅标识统计周，不用于筛选。 */
+  current?: Omit<IssueOverviewV2PainPeriod, 'period'> & { weekStart: string };
   total: number;
   counts: Record<string, number>;
   closeRate: number;
   priorities: IssueOverviewV2PainPeriod['priorities'];
   periods: IssueOverviewV2PainPeriod[];
+  /** 各自然周实际闭环的轮次，独立于报告周末的状态快照。 */
+  weeklyClosures?: Array<{ period: string; count: number }>;
+  undatedClosures?: number;
   /** 老读模型后台补齐周度快照期间不展示不完整的历史曲线。 */
   periodsReady?: boolean;
   repoOptions: string[];
