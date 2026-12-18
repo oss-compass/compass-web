@@ -186,13 +186,13 @@ const openModal = async () => {
   await waitFor(() =>
     expect(
       screen.getAllByRole('button', {
-        name: /待确认|进行中|状态加载失败/,
+        name: /待确认|待修复|进行中|状态加载失败/,
       })[0]
     ).toBeEnabled()
   );
   fireEvent.click(
     screen.getAllByRole('button', {
-      name: /待确认|进行中|状态加载失败/,
+      name: /待确认|待修复|进行中|状态加载失败/,
     })[0]
   );
 };
@@ -477,14 +477,21 @@ it('shows only the operation timestamp in the history time column', async () => 
   expect(dialog.queryByText(/生效周/)).not.toBeInTheDocument();
 });
 
-it('enters automatic observation on confirmation and displays the refreshed repair result', async () => {
+it('enters automatic observation only after submitting a repair PR and displays the refreshed repair result', async () => {
   const observation = {
     daysRequired: 7,
     cleanDays: 0,
     lastSeenDay: scope.day,
     fixedOn: null,
   };
-  mockedSave.mockResolvedValueOnce({ data: { ...confirmed, observation } });
+  const waiting: TrackingRecord = {
+    ...confirmed,
+    status: 'pending_fix',
+    history: [{ ...confirmed.history[0], to: 'pending_fix' }],
+  };
+  mockedSave.mockResolvedValueOnce({ data: waiting }).mockResolvedValueOnce({
+    data: { ...confirmed, revision: 2, observation },
+  });
   render(page());
   await openModal();
   expect(screen.getByRole('region', { name: '根因分析' })).toHaveTextContent(
@@ -515,6 +522,23 @@ it('enters automatic observation on confirmation and displays the refreshed repa
   });
   fireEvent.click(screen.getByRole('radio', { name: '是' }));
   fireEvent.click(submit);
+  const url = await screen.findByLabelText('修复 PR 链接');
+  expect(screen.queryByText(/观测进度/)).not.toBeInTheDocument();
+  const submitPr = screen.getByRole('button', { name: '提交修复 PR' });
+  fireEvent.change(url, { target: { value: 'https://gitcode.com/org/repo' } });
+  fireEvent.click(submitPr);
+  expect(
+    await screen.findByText('请输入有效的修复 PR 链接')
+  ).toBeInTheDocument();
+  expect(mockedSave).toHaveBeenCalledTimes(1);
+  const fixPrUrl = 'https://gitcode.com/org/repo/pull/123';
+  fireEvent.change(url, { target: { value: fixPrUrl } });
+  fireEvent.click(submitPr);
+  await waitFor(() =>
+    expect(mockedSave).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'submit_pr', fixPrUrl, revision: 1 })
+    )
+  );
   expect(await screen.findByText('观测进度 0/7 天')).toBeInTheDocument();
   expect(mockedSave).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -526,7 +550,7 @@ it('enters automatic observation on confirmation and displays the refreshed repa
     })
   );
   expect(toast.success).toHaveBeenCalledWith(
-    '已确认有效问题，当前状态为「进行中（观测中）」'
+    '已确认有效问题，当前状态为「待修复」'
   );
   expect(
     within(screen.getByRole('dialog')).getByText('进行中（观测中）')
@@ -576,7 +600,30 @@ it('enters automatic observation on confirmation and displays the refreshed repa
   fireEvent.click(screen.getAllByRole('button', { name: '已修复' })[0]);
   expect(screen.getByText('已达到修复条件')).toBeInTheDocument();
   expect(screen.getByLabelText('已修复时间')).toHaveTextContent('2026-09-22');
-  expect(mockedSave).toHaveBeenCalledTimes(1);
+  expect(mockedSave).toHaveBeenCalledTimes(2);
+});
+
+it('accepts a repair PR without re-entering the operator after reopening', async () => {
+  mockedFetch.mockResolvedValueOnce({
+    items: [{ ...confirmed, status: 'pending_fix' }],
+  });
+  mockedSave.mockResolvedValueOnce({ data: { ...confirmed, revision: 2 } });
+  render(page());
+  await openModal();
+  const fixPrUrl = 'https://gitcode.com/org/repo/pull/456';
+  fireEvent.change(screen.getByLabelText('修复 PR 链接'), {
+    target: { value: fixPrUrl },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '提交修复 PR' }));
+  await waitFor(() =>
+    expect(mockedSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'submit_pr',
+        fixPrUrl,
+        operator: 'System',
+      })
+    )
+  );
 });
 
 it('does not treat a read failure as pending and allows retry', async () => {
@@ -909,32 +956,38 @@ it('shows the weekly report pains and locates their details without using daily 
     pri: 'P1',
   };
   render(
-    <CiReport
-      repo="runtime"
-      day={day}
-      week={{ week_start: day, week_end: '2026-12-06' }}
-      data={{
-        name: 'runtime',
-        workflow: scope.workflow,
-        days: [day],
-        boards: {},
-      }}
-      journey={{
-        projectName: 'runtime',
-        workflow: scope.workflow,
-        days: [day],
-        boards: {
-          [day]: {
-            day,
-            date: day,
-            note: '',
-            scores: null,
-            stages: [],
-            unsegProblems: [problem, otherProblem],
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <CiReport
+        repo="runtime"
+        day={day}
+        week={{ week_start: day, week_end: '2026-12-06' }}
+        data={{
+          name: 'runtime',
+          workflow: scope.workflow,
+          days: [day],
+          boards: {},
+        }}
+        journey={{
+          projectName: 'runtime',
+          workflow: scope.workflow,
+          days: [day],
+          boards: {
+            [day]: {
+              day,
+              date: day,
+              note: '',
+              scores: null,
+              stages: [],
+              unsegProblems: [problem, otherProblem],
+            },
           },
-        },
-      }}
-    />
+        }}
+      />
+    </QueryClientProvider>
   );
   const list = screen.getByRole('region', { name: '痛点问题' });
   list.scrollIntoView = jest.fn();

@@ -206,9 +206,13 @@ export const validateCiPainOverview = (
         report.issues.some(
           (issue) =>
             !issue.problemKey ||
-            !['pending', 'confirmed', 'fixed', 'invalid'].includes(
-              issue.status
-            ) ||
+            ![
+              'pending',
+              'pending_fix',
+              'confirmed',
+              'fixed',
+              'invalid',
+            ].includes(issue.status) ||
             !['P0', 'P1', 'P2'].includes(issue.pri) ||
             !Array.isArray(issue.journeyStages)
         )

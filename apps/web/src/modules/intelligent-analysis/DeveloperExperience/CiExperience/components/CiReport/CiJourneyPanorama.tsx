@@ -7,6 +7,7 @@ import {
   getPainGuideItem,
   getPainLevelFromScore,
 } from '../../../../UserJourney/helpers';
+import UnevaluatedStepContent from '../../../../UserJourney/components/UnevaluatedStepContent';
 import PainGuidePopoverContent from '../../../../UserJourney/components/PainGuidePopoverContent';
 import React, { useEffect, useId, useState } from 'react';
 import { CiPainTrackingButton, useCiResponsibleParty } from '../PainTracking';
@@ -46,9 +47,11 @@ import {
 import {
   getStageProblems,
   getStageObservations,
+  reportStageMetrics,
   getStageRecommendations,
 } from './journeySummary';
 
+import { metricWeek, type WeeklyStages } from '../../weeklyMetrics';
 import type { CiReportScoring } from '../../reportContext';
 import { formatGeneratedAt } from '../../../IssueContribution/presentation';
 
@@ -60,6 +63,7 @@ const runFieldText = (value: unknown): string => {
 };
 
 type CiJourneyPanoramaProps = {
+  weeklyStages?: WeeklyStages;
   scoring?: CiReportScoring;
   currentScoring?: boolean;
   journey: CiJourney;
@@ -196,14 +200,16 @@ type PainPartyGroup = ReturnType<typeof painPartyGroup>;
 
 /** 单张旅程段卡（借鉴社区入门体验旅程全景图 StepNode 样式） */
 const StageCard: React.FC<{
-  stage: EvaluatedStage;
+  stage: CiJourneyStage;
   active: boolean;
   onClick: () => void;
 }> = ({ stage, active, onClick }) => {
   const meta = segMeta(stage.seg);
-  const grade = stageGrade(stage.segscore);
-  const attention = isHighRisk(grade.level);
-  const stars = Math.round(stage.segscore / 20);
+  const grade = isCiScore(stage.segscore) ? stageGrade(stage.segscore) : null;
+  const attention = grade && isHighRisk(grade.level);
+  const stars = isCiScore(stage.segscore)
+    ? Math.round(stage.segscore / 20)
+    : null;
   const problems = getStageProblems(stage);
   const getResponsibleParty = useCiResponsibleParty();
   const businessCount = problems.filter(
@@ -227,10 +233,11 @@ const StageCard: React.FC<{
             onClick();
           }
         }}
-        title={`${stage.seg} · ${grade.label}`}
+        title={`${stage.seg} · ${grade?.label ?? '未评估'}`}
         className={`flex h-[260px] w-full cursor-pointer flex-col rounded-[20px] border px-4 pb-3 pt-4 shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all duration-200 ${
-          grade.cardClassName
-        } ${stage.parallel ? 'border-dashed' : ''} ${
+          grade?.cardClassName ??
+          getPainGuideItem(getPainLevelFromScore(null)).cardClassName
+        } ${grade && stage.parallel ? 'border-dashed' : ''} ${
           active
             ? 'ring-2 ring-violet-400'
             : attention
@@ -255,83 +262,92 @@ const StageCard: React.FC<{
           </div>
         </div>
 
-        <div className="mt-3 text-center text-[19px] font-semibold leading-none tracking-[0.18em] text-amber-500">
-          {getStarText(stars)}
-        </div>
-        <div className="mt-1.5 text-center">
-          <span className="text-[28px] font-semibold leading-none text-slate-900">
-            {stage.segscore}
-          </span>
-          <span className="ml-1 text-xs font-medium text-slate-500">分</span>
-        </div>
-        <div className="mt-3 flex flex-1 flex-col justify-center rounded-2xl border border-slate-200/70 bg-white/80 px-2 py-1.5">
-          <StageScoreStatus grade={grade} stageColor={meta.color} />
-          <div
-            role="group"
-            aria-label={`${stage.seg}统计`}
-            className="mt-2 grid grid-cols-3"
-          >
-            <Tooltip
-              title={
-                <div className="space-y-1">
-                  <div>业务团队痛点 {businessCount} 项</div>
-                  <div>非业务团队痛点 {problems.length - businessCount} 项</div>
-                </div>
-              }
-            >
+        {grade && stars != null ? (
+          <>
+            <div className="mt-3 text-center text-[19px] font-semibold leading-none tracking-[0.18em] text-amber-500">
+              {getStarText(stars)}
+            </div>
+            <div className="mt-1.5 text-center">
+              <span className="text-[28px] font-semibold leading-none text-slate-900">
+                {stage.segscore}
+              </span>
+              <span className="ml-1 text-xs font-medium text-slate-500">
+                分
+              </span>
+            </div>
+            <div className="mt-3 flex flex-1 flex-col justify-center rounded-2xl border border-slate-200/70 bg-white/80 px-2 py-1.5">
+              <StageScoreStatus grade={grade} stageColor={meta.color} />
               <div
-                aria-label={`痛点：${problems.length}`}
-                className="flex flex-col items-center py-1"
+                role="group"
+                aria-label={`${stage.seg}统计`}
+                className="mt-2 grid grid-cols-3"
               >
-                <span
-                  className={`text-[20px] font-bold leading-none ${
-                    problems.length ? 'text-rose-500' : 'text-slate-400'
-                  }`}
+                <Tooltip
+                  title={
+                    <div className="space-y-1">
+                      <div>业务团队痛点 {businessCount} 项</div>
+                      <div>
+                        非业务团队痛点 {problems.length - businessCount} 项
+                      </div>
+                    </div>
+                  }
                 >
-                  {problems.length}
-                </span>
-                <span className="mt-1 whitespace-nowrap text-[12px] text-slate-400">
-                  痛点
-                </span>
-                <span className="sr-only">
-                  业务团队 {businessCount} 项，非业务团队{' '}
-                  {problems.length - businessCount} 项
-                </span>
+                  <div
+                    aria-label={`痛点：${problems.length}`}
+                    className="flex flex-col items-center py-1"
+                  >
+                    <span
+                      className={`text-[20px] font-bold leading-none ${
+                        problems.length ? 'text-rose-500' : 'text-slate-400'
+                      }`}
+                    >
+                      {problems.length}
+                    </span>
+                    <span className="mt-1 whitespace-nowrap text-[12px] text-slate-400">
+                      痛点
+                    </span>
+                    <span className="sr-only">
+                      业务团队 {businessCount} 项，非业务团队{' '}
+                      {problems.length - businessCount} 项
+                    </span>
+                  </div>
+                </Tooltip>
+                {[
+                  {
+                    label: '指标',
+                    value: observations.length,
+                    color: 'text-slate-900',
+                    description: '本步骤展示的指标数，跨维度重复指标合并',
+                  },
+                  {
+                    label: '建议',
+                    value: recommendations.length,
+                    color: 'text-emerald-600',
+                    description: '本步骤痛点中实际提供的建议动作条目数',
+                  },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    aria-label={`${stat.label}：${stat.value}`}
+                    title={stat.description}
+                    className="flex flex-col items-center py-1"
+                  >
+                    <span
+                      className={`text-[20px] font-bold leading-none ${stat.color}`}
+                    >
+                      {stat.value}
+                    </span>
+                    <span className="mt-1 whitespace-nowrap text-[12px] text-slate-400">
+                      {stat.label}
+                    </span>
+                  </div>
+                ))}
               </div>
-            </Tooltip>
-            {[
-              {
-                label: '指标',
-                value: observations.length,
-                color: 'text-slate-900',
-                description:
-                  '本步骤实际有观测值的代表指标数，不含仓库级参考项；跨维度重复指标合并',
-              },
-              {
-                label: '建议',
-                value: recommendations.length,
-                color: 'text-emerald-600',
-                description: '本步骤痛点中实际提供的建议动作条目数',
-              },
-            ].map((stat) => (
-              <div
-                key={stat.label}
-                aria-label={`${stat.label}：${stat.value}`}
-                title={stat.description}
-                className="flex flex-col items-center py-1"
-              >
-                <span
-                  className={`text-[20px] font-bold leading-none ${stat.color}`}
-                >
-                  {stat.value}
-                </span>
-                <span className="mt-1 whitespace-nowrap text-[12px] text-slate-400">
-                  {stat.label}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+            </div>
+          </>
+        ) : (
+          <UnevaluatedStepContent />
+        )}
       </div>
     </div>
   );
@@ -911,7 +927,7 @@ const StageDetailPanel: React.FC<{
             <h4 className="text-base font-semibold text-slate-900">关键指标</h4>
             <span
               className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600"
-              title="对应卡片“指标”：本步骤实际有观测值的代表指标数"
+              title="对应卡片“指标”：本步骤展示的指标数"
             >
               指标 {observations.length}
             </span>
@@ -920,6 +936,7 @@ const StageDetailPanel: React.FC<{
             <ul className=">lg:grid-cols-3 >2xl:grid-cols-4 mt-3 grid grid-cols-2 gap-3 pb-1 sm:grid-cols-1">
               {observations.map((observation) => {
                 const metric = getCiMetricDefinition(observation.name);
+                const side = metric?.side ?? observation.side;
                 const note =
                   (metric?.name === '平台失败率' ||
                     metric?.name === '阶段失败率') &&
@@ -933,7 +950,7 @@ const StageDetailPanel: React.FC<{
                     key={JSON.stringify([observation.name, observation.value])}
                     label={observation.name}
                     weekly={weekly}
-                    note={note}
+                    note={observation.detail ?? note}
                   >
                     <li
                       tabIndex={metric ? 0 : undefined}
@@ -943,11 +960,22 @@ const StageDetailPanel: React.FC<{
                           : ''
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0 break-words text-[13px] font-medium leading-5 text-slate-600">
                           {metric?.name ?? observation.name}
                         </div>
-                        <div className="flex max-w-[50%] flex-wrap justify-end gap-1">
+                        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                          {side && (
+                            <span
+                              className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                side === '业务侧'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-sky-50 text-sky-700'
+                              }`}
+                            >
+                              {side}
+                            </span>
+                          )}
                           {observation.dimensions.map((dimension) => (
                             <span
                               key={dimension}
@@ -958,12 +986,18 @@ const StageDetailPanel: React.FC<{
                           ))}
                         </div>
                       </div>
-                      <div className="mt-2 break-words text-[22px] font-bold tabular-nums leading-none tracking-tight text-slate-900">
+                      <div
+                        className={
+                          observation.value === '本期暂无数据'
+                            ? 'mt-2 text-sm text-slate-500'
+                            : 'mt-2 break-words text-[22px] font-bold tabular-nums leading-none tracking-tight text-slate-900'
+                        }
+                      >
                         {observation.value}
                       </div>
                       {metric ? (
                         <p className="mt-auto truncate pt-2 text-xs leading-5 text-slate-500">
-                          {metric.description}
+                          {observation.detail ?? metric.description}
                         </p>
                       ) : null}
                     </li>
@@ -1039,21 +1073,41 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
   weekly,
   focus,
   scoring,
+  weeklyStages,
   currentScoring = true,
 }) => {
   const board = journey.boards[day];
-  const reportStages = board?.stages ?? [];
+  const useStageMapping =
+    weekly || Boolean(weeklyStages) || day >= metricWeek.week_start;
+  const reportStages = (board?.stages ?? []).map((stage) =>
+    useStageMapping
+      ? {
+          ...stage,
+          weeklyMetrics: reportStageMetrics(stage, weeklyStages?.[stage.seg]),
+        }
+      : stage
+  );
   const stages = reportStages.filter(
     (stage): stage is EvaluatedStage =>
       currentScoring && isCiScore(stage.segscore)
   );
   const detailStages = !currentScoring
     ? reportStages.map((stage) => ({ ...stage, segscore: null }))
+    : weeklyStages
+    ? reportStages
     : scoring
     ? reportStages.filter(
         (stage) => isCiScore(stage.segscore) || scoring.stages[stage.seg]
       )
     : stages;
+  const showWeeklyStages =
+    weeklyStages ||
+    (weekly &&
+      currentScoring &&
+      detailStages.some(
+        (stage) => stage.seg === '构建准备' && stage.segscore == null
+      ));
+  const cards = showWeeklyStages ? detailStages : stages;
   const unsegProblems = board?.unsegProblems ?? [];
   const defaultKey =
     stages.find((s) => stageProblemCount(s) > 0)?.seg ??
@@ -1147,7 +1201,7 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
           <div className="h-px flex-1 bg-slate-200" />
         </div>
 
-        {stages.length === 0 ? (
+        {cards.length === 0 ? (
           <p className="mt-6 px-2 pb-2 pt-1 text-center text-sm text-slate-500">
             当日暂无已评估的旅程步骤。
           </p>
@@ -1155,17 +1209,17 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
           <div className="mt-6 overflow-x-auto pb-2 pt-1 [scrollbar-width:thin]">
             <div
               role="group"
-              aria-label="已评估的旅程步骤"
+              aria-label={showWeeklyStages ? '旅程步骤' : '已评估的旅程步骤'}
               className="flex w-max min-w-full items-stretch justify-center gap-1 px-2"
             >
-              {stages.map((stage, index) => (
+              {cards.map((stage, index) => (
                 <React.Fragment key={stage.seg}>
                   <StageCard
                     stage={stage}
                     active={activeKey === stage.seg}
                     onClick={() => selectStage(stage.seg)}
                   />
-                  {index < stages.length - 1 ? (
+                  {index < cards.length - 1 ? (
                     <span
                       className="flex flex-none items-center px-1 text-slate-300"
                       aria-hidden="true"

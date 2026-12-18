@@ -1,3 +1,4 @@
+import { weeklySnapshot } from '../../server/weeklySnapshot';
 import React from 'react';
 import {
   fireEvent,
@@ -644,10 +645,12 @@ it('shows a one-line metric description and opens the full definition on hover a
   const [failureCard, durationCard] = observations.getAllByRole('listitem');
   expect(within(failureCard).getByText('阶段失败率')).toBeVisible();
   expect(within(failureCard).getByText('稳定性')).toBeVisible();
+  expect(within(failureCard).getByText('平台侧')).toBeVisible();
   expect(within(failureCard).getByText('0 起')).toBeVisible();
   const description = /进入本阶段的流水线执行中，各类原因导致失败的比例/;
   expect(within(failureCard).getByText(description)).toHaveClass('truncate');
   expect(within(durationCard).getByText('效率')).toBeVisible();
+  expect(within(durationCard).getByText('业务侧')).toBeVisible();
   expect(observations.queryByText('计算方式')).not.toBeInTheDocument();
 
   fireEvent.mouseEnter(failureCard);
@@ -745,4 +748,112 @@ it('shows pain details for an unassessed stage without the scoring breakdown', (
   ).toBeVisible();
   expect(screen.queryByText('查看步骤得分计算')).not.toBeInTheDocument();
   expect(screen.queryByText('该阶段缺少有效指标分')).not.toBeInTheDocument();
+});
+
+it('shows all five weekly stages with their mapped platform and business observations', () => {
+  const weeklyStages = weeklySnapshot.stages.pypto;
+  const stages = Object.keys(weeklyStages).map((seg) => ({
+    ...stage(seg),
+    segscore: seg === '构建准备' ? null : 80,
+  }));
+  render(
+    <CiJourneyPanorama
+      {...props}
+      weekly
+      weeklyStages={weeklyStages}
+      journey={{
+        ...journey,
+        boards: { [day]: { ...journey.boards[day], stages } },
+      }}
+    />
+  );
+  const steps = within(screen.getByRole('group', { name: '旅程步骤' }));
+  const preparation = within(steps.getByRole('button', { name: /构建准备/ }));
+  expect(preparation.getByText('本次未评估')).toBeVisible();
+  expect(preparation.getByText('Not Evaluated')).toBeVisible();
+  expect(preparation.queryByRole('group')).toBeNull();
+  expect(steps.getByRole('group', { name: '编译统计' })).toBeVisible();
+  const metrics = within(screen.getByRole('region', { name: '指标' }));
+  for (const [name, platform, business] of [
+    ['构建准备', 2, 0],
+    ['静态检查', 1, 1],
+    ['编译', 1, 1],
+    ['测试验证', 2, 3],
+    ['反馈与修复', 2, 1],
+  ] as const) {
+    fireEvent.click(steps.getByRole('button', { name: new RegExp(name) }));
+    expect(metrics.queryAllByText('平台侧')).toHaveLength(platform);
+    expect(metrics.queryAllByText('业务侧')).toHaveLength(business);
+    expect(metrics.queryByText('阶段耗时')).toBeNull();
+    if (name === '编译') {
+      expect(metrics.getByText('代码验证 P50（≤10 分钟）')).toBeVisible();
+      expect(metrics.getByText('11.2 min')).toBeVisible();
+    }
+  }
+});
+
+it('scores preparation by pain count when only platform-side cells exist', () => {
+  const preparation = {
+    ...stage('构建准备'),
+    segscore: 100,
+    cells: {
+      stability: { ...cell, name: '阶段失败率（全车道）', disp: '0.6%' },
+      efficiency: { ...cell, name: '阶段耗时中位', disp: '0.1 min' },
+      interaction: { ...cell, fallback: true },
+      cost: { ...cell, fallback: true },
+    },
+  };
+  const stages = [preparation, stage('编译')];
+  render(
+    <CiJourneyPanorama
+      {...props}
+      weekly
+      journey={{
+        ...journey,
+        boards: { [day]: { ...journey.boards[day], stages } },
+      }}
+      scoring={{
+        version: 'ci-experience-v2',
+        total: 80,
+        grade: 'B',
+        stage_count: 1,
+        revision: 1,
+        calculated_at: day,
+        stages: {
+          构建准备: {
+            state: 'evaluated',
+            score: null,
+            reason: null,
+            band: null,
+            pain_count: 0,
+            excluded_pain_count: 0,
+            metrics: [],
+            metric_count: 0,
+            metric_average: null,
+          },
+        },
+      }}
+    />
+  );
+  fireEvent.click(
+    within(screen.getByRole('group', { name: '已评估的旅程步骤' })).getByRole(
+      'button',
+      { name: /构建准备/ }
+    )
+  );
+  const metrics = within(screen.getByRole('region', { name: '指标' }));
+  expect(metrics.getAllByText('平台侧')).toHaveLength(2);
+  expect(metrics.queryByText('业务侧')).toBeNull();
+  expect(metrics.getByText('平台/基建稳定性')).toBeVisible();
+  expect(metrics.getByText('Flaky 率（平台/基建侧）')).toBeVisible();
+  expect(metrics.getAllByText('本期暂无数据')).toHaveLength(2);
+  expect(metrics.queryByText('阶段失败率')).toBeNull();
+  expect(metrics.queryByText('阶段耗时中位')).toBeNull();
+  expect(metrics.queryByText('0.6%')).toBeNull();
+  expect(metrics.queryByText('0.1 min')).toBeNull();
+  expect(
+    within(screen.getByRole('group', { name: '已评估的旅程步骤' })).getByText(
+      '100'
+    )
+  ).toBeVisible();
 });

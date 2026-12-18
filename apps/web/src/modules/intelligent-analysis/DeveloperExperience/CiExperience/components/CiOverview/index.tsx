@@ -255,7 +255,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
       )}
       {!captureMode && (
         <ExperienceScoreRuleQASection>
-          <CiScoreRulePanel weekly={weekly} version={CI_SCORING_VERSION} />
+          <CiScoreRulePanel weekly={weekly} />
         </ExperienceScoreRuleQASection>
       )}
       <style jsx global>{`

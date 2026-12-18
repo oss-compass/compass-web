@@ -68,13 +68,20 @@ type CiOverviewKpi = {
 
 export const TRACKING_STATES: TrackingStatus[] = [
   'pending',
+  'pending_fix',
   'confirmed',
   'fixed',
   'invalid',
 ];
 
 export const countPainProgress = (issues: Pick<CiTopIssue, 'status'>[]) => {
-  const counts = { pending: 0, confirmed: 0, fixed: 0, invalid: 0 };
+  const counts = {
+    pending: 0,
+    pending_fix: 0,
+    confirmed: 0,
+    fixed: 0,
+    invalid: 0,
+  };
   issues.forEach((issue) => {
     counts[issue.status] += 1;
   });

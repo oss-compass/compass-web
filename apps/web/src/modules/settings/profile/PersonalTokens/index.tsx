@@ -12,6 +12,11 @@ import {
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 
+// 后端要求 expiresAt 必填，这里用 2099 年作为「永不过期」的替代值
+const NEVER_EXPIRY_VALUE = 0;
+const NEVER_EXPIRY_DATE = '2099-12-31T23:59:59Z';
+const NEVER_EXPIRY_YEAR = 2099;
+
 const PersonalTokens = () => {
   const { t } = useTranslation();
   const { data, refetch } = useTokenListQuery(client);
@@ -70,7 +75,10 @@ const PersonalTokens = () => {
   const onAddToken = () => {
     const tokenData = {
       name: newTokenName,
-      expiresAt: dayjs().add(newTokenExpiry, 'day').toISOString(),
+      expiresAt:
+        newTokenExpiry === NEVER_EXPIRY_VALUE
+          ? dayjs(NEVER_EXPIRY_DATE).toISOString()
+          : dayjs().add(newTokenExpiry, 'day').toISOString(),
     };
     createMutation.mutate({ ...tokenData });
   };
@@ -120,7 +128,10 @@ const PersonalTokens = () => {
               <div className="flex text-[#868690]">
                 <div className="mr-2">{t('setting:token.expires_at')}</div>
                 <div className="ml-1">
-                  {dayjs(token.expiresAt).format('YYYY-MM-DD')}
+                  {token.expiresAt &&
+                  dayjs(token.expiresAt).year() < NEVER_EXPIRY_YEAR
+                    ? dayjs(token.expiresAt).format('YYYY-MM-DD')
+                    : t('setting:token.expiry.never')}
                 </div>
               </div>
             </div>
@@ -176,6 +187,10 @@ const PersonalTokens = () => {
             { label: t('setting:token.expiry.30_days'), value: 30 },
             { label: t('setting:token.expiry.90_days'), value: 90 },
             { label: t('setting:token.expiry.180_days'), value: 180 },
+            {
+              label: t('setting:token.expiry.never'),
+              value: NEVER_EXPIRY_VALUE,
+            },
           ]}
           placeholder={t('setting:token.select_expiry')}
           value={newTokenExpiry}

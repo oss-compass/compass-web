@@ -154,16 +154,18 @@ it('counts real tracking states, excludes invalid issues and treats zero problem
   expect(
     countPainProgress([
       { status: 'pending' },
+      { status: 'pending_fix' },
       { status: 'confirmed' },
       { status: 'fixed' },
       { status: 'invalid' },
     ])
   ).toMatchObject({
     pending: 1,
+    pending_fix: 1,
     confirmed: 1,
     fixed: 1,
     invalid: 1,
-    effective: 3,
+    effective: 4,
   });
 });
 

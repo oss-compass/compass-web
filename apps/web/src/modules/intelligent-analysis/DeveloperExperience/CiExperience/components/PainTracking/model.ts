@@ -1,6 +1,11 @@
 import type { CiProblem } from '../../types';
 
-export type TrackingStatus = 'pending' | 'confirmed' | 'fixed' | 'invalid';
+export type TrackingStatus =
+  | 'pending'
+  | 'pending_fix'
+  | 'confirmed'
+  | 'fixed'
+  | 'invalid';
 export const RESPONSIBLE_PARTIES = [
   '开发者',
   '业务团队',
@@ -11,6 +16,7 @@ export type ResponsibleParty = (typeof RESPONSIBLE_PARTIES)[number];
 
 export type TrackingAction =
   | 'confirm'
+  | 'submit_pr'
   | 'mark_invalid'
   | 'restore_valid'
   | 'reset'
@@ -56,6 +62,7 @@ export type TrackingRecord = {
     to: TrackingStatus;
     operator: string;
     reason: string;
+    fixPrUrl?: string;
     fromParty?: string | null;
     toParty?: ResponsibleParty;
     at: string;
@@ -68,12 +75,14 @@ export const STATUS_META: Record<
   { label: string; color: string }
 > = {
   pending: { label: '待确认', color: 'gold' },
+  pending_fix: { label: '待修复', color: 'orange' },
   confirmed: { label: '进行中（观测中）', color: 'blue' },
   fixed: { label: '已修复', color: 'green' },
   invalid: { label: '非有效问题', color: 'default' },
 };
 
 export const ACTION_LABELS: Record<HistoricalTrackingAction, string> = {
+  submit_pr: '提交修复 PR',
   confirm: '确认有效问题',
   mark_invalid: '判为非有效问题',
   restore_valid: '改判为有效问题',
@@ -85,6 +94,7 @@ export const ACTION_LABELS: Record<HistoricalTrackingAction, string> = {
 
 export const ACTIONS: Record<TrackingStatus, TrackingAction[]> = {
   pending: ['confirm', 'mark_invalid'],
+  pending_fix: ['submit_pr', 'mark_invalid', 'reset'],
   confirmed: ['mark_invalid', 'reset'],
   fixed: ['mark_invalid', 'reset'],
   invalid: ['restore_valid', 'reset'],

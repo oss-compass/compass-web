@@ -8,6 +8,7 @@ import {
 import { Popover, Tooltip } from 'antd';
 import { getPainGuideItem, getPainLevelFromScore } from '../helpers';
 import { JourneyStep } from '../types';
+import UnevaluatedStepContent from './UnevaluatedStepContent';
 import PainGuidePopoverContent from './PainGuidePopoverContent';
 
 const getStarText = (score: number) => {
@@ -96,113 +97,68 @@ const StepNode: React.FC<StepNodeProps> = ({
                 分
               </span>
             </div>
+
+            <div className="mt-3 flex flex-1 flex-col rounded-2xl border border-slate-200/70 bg-white/80 px-2 py-1.5">
+              <div className="flex items-center justify-center gap-1.5 text-[14px] font-semibold text-slate-500">
+                {icon}
+                <Popover
+                  title={
+                    <div className="text-sm font-semibold text-slate-900">
+                      等级说明
+                    </div>
+                  }
+                  content={
+                    <PainGuidePopoverContent
+                      currentPainLevel={step.painLevel}
+                      currentColor={step.color}
+                    />
+                  }
+                  placement="bottom"
+                  trigger="hover"
+                  overlayStyle={{ maxWidth: 'min(760px, calc(100vw - 32px))' }}
+                >
+                  <span className="cursor-pointer transition-colors hover:text-slate-700 hover:underline">
+                    {guideItem.label}
+                  </span>
+                </Popover>
+              </div>
+              <div className="mt-2 grid grid-cols-3">
+                {(
+                  [
+                    {
+                      label: '任务',
+                      value: stats?.taskCount ?? 0,
+                      color: 'text-slate-900',
+                    },
+                    {
+                      label: '痛点',
+                      value: stats?.painCount ?? 0,
+                      color: 'text-rose-500',
+                    },
+                    {
+                      label: '总结',
+                      value: stats?.obsCount ?? 0,
+                      color: 'text-sky-500',
+                    },
+                  ] as const
+                ).map(({ label, value, color }) => (
+                  <div key={label} className="flex flex-col items-center py-1">
+                    <span
+                      className={`text-[20px] font-bold leading-none ${color}`}
+                    >
+                      {value}
+                    </span>
+                    <span className="mt-1 text-[14px] text-slate-400">
+                      {label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </>
         ) : (
-          <div className="mt-3 flex flex-col items-center gap-1">
-            <div className="flex items-center gap-1.5">
-              <span className="h-px w-5 bg-slate-300" />
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
-                Not Evaluated
-              </span>
-              <span className="h-px w-5 bg-slate-300" />
-            </div>
-          </div>
+          <UnevaluatedStepContent />
         )}
-
-        <div
-          className={`mt-3 flex flex-1 flex-col rounded-2xl border px-2 py-1.5 ${
-            hasScore
-              ? 'border-slate-200/70 bg-white/80'
-              : 'border-dashed border-slate-200 bg-slate-50/60'
-          }`}
-        >
-          {hasScore ? (
-            <div className="flex items-center justify-center gap-1.5 text-[14px] font-semibold text-slate-500">
-              {icon}
-              <Popover
-                title={
-                  <div className="text-sm font-semibold text-slate-900">
-                    等级说明
-                  </div>
-                }
-                content={
-                  <PainGuidePopoverContent
-                    currentPainLevel={step.painLevel}
-                    currentColor={step.color}
-                  />
-                }
-                placement="bottom"
-                trigger="hover"
-                overlayStyle={{ maxWidth: 'min(760px, calc(100vw - 32px))' }}
-              >
-                <span className="cursor-pointer transition-colors hover:text-slate-700 hover:underline">
-                  {guideItem.label}
-                </span>
-              </Popover>
-            </div>
-          ) : (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 py-2">
-              <svg
-                className="h-7 w-7 text-slate-300"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="9"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeDasharray="3 2"
-                />
-                <path
-                  d="M9 12h6M12 9v6"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="text-center text-base leading-4 text-slate-400">
-                本次未评估
-              </span>
-            </div>
-          )}
-          {hasScore && (
-            <div className="mt-2 grid grid-cols-3">
-              {(
-                [
-                  {
-                    label: '任务',
-                    value: stats?.taskCount ?? 0,
-                    color: 'text-slate-900',
-                  },
-                  {
-                    label: '痛点',
-                    value: stats?.painCount ?? 0,
-                    color: 'text-rose-500',
-                  },
-                  {
-                    label: '总结',
-                    value: stats?.obsCount ?? 0,
-                    color: 'text-sky-500',
-                  },
-                ] as const
-              ).map(({ label, value, color }) => (
-                <div key={label} className="flex flex-col items-center py-1">
-                  <span
-                    className={`text-[20px] font-bold leading-none ${color}`}
-                  >
-                    {value}
-                  </span>
-                  <span className="mt-1 text-[14px] text-slate-400">
-                    {label}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );

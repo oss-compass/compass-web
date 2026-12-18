@@ -1,11 +1,13 @@
+import { weeklyMetrics, scoreScale } from './weeklyMetrics';
 import definitions from './ci-metric-definitions.json';
 
 type CiMetricDefinition = {
   name: string;
   description: string;
   calculation: string;
-  aliases?: string[];
+  aliases?: readonly string[];
   category?: string;
+  side?: '平台侧' | '业务侧';
   usesOnTimeCompletionRules?: boolean;
 };
 
@@ -16,6 +18,14 @@ const normalizeMetricLabel = (label: string) =>
 const metrics: CiMetricDefinition[] = [
   ...definitions.metrics,
   ...definitions.observations,
+  ...weeklyMetrics.map((metric) => ({
+    ...metric,
+    calculation:
+      metric.calculation +
+      '\n' +
+      metric.scale +
+      ('diagnostic' in metric ? '' : '\n' + scoreScale),
+  })),
 ];
 const metricsByLabel = new Map(
   metrics.flatMap((metric) =>

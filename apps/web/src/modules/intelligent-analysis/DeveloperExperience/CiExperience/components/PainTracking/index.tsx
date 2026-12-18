@@ -74,6 +74,7 @@ export const useCiResponsibleParty = () => {
 };
 
 const ACTION_SUCCESS_MESSAGES: Record<TrackingAction, string> = {
+  submit_pr: '已提交修复 PR',
   confirm: '已确认有效问题',
   mark_invalid: '已判定为非有效问题',
   restore_valid: '已恢复为有效问题',
@@ -90,7 +91,7 @@ export const CiPainTrackingButton: React.FC<{ problem: CiProblem }> = ({
   const status =
     context.records[trackingProblemKey(problem)]?.status ?? 'pending';
   const meta = getTrackingStatusMeta(
-    { pending: 1, confirmed: 2, fixed: 5, invalid: 6 }[status],
+    { pending: 1, pending_fix: 2, confirmed: 2, fixed: 5, invalid: 6 }[status],
     'fix',
     STATUS_META[status].label
   );
@@ -140,7 +141,8 @@ export const findStepTime = (
       (entry) => entry.from === 'pending' && entry.to !== 'pending'
     )?.at;
   }
-  if (state === 'confirmed' && record.status === 'invalid') return undefined;
+  if (state === 'confirmed' && !['confirmed', 'fixed'].includes(record.status))
+    return undefined;
   if (state === 'invalid' && record.status !== 'invalid') return undefined;
   return history.find(
     (entry) =>
@@ -158,7 +160,11 @@ const CiTrackingSteps: React.FC<{
     <Steps
       size="small"
       className="pain-steps"
-      current={status === 'pending' ? 0 : status === 'fixed' ? 2 : 1}
+      current={
+        { pending: 0, pending_fix: 1, invalid: 1, confirmed: 2, fixed: 3 }[
+          status
+        ]
+      }
       items={(status === 'invalid'
         ? [
             { title: '待确认', state: 'pending' },
@@ -166,6 +172,7 @@ const CiTrackingSteps: React.FC<{
           ]
         : [
             { title: '待确认', state: 'pending' },
+            { title: STATUS_META.pending_fix.label, state: 'pending_fix' },
             { title: STATUS_META.confirmed.label, state: 'confirmed' },
             { title: STATUS_META.fixed.label, state: 'fixed' },
           ]
@@ -622,13 +629,15 @@ export const CiPainTrackingProvider: React.FC<{
   const performAction = async (
     nextAction: TrackingAction,
     nextReason = '',
-    nextParty?: ResponsibleParty
+    nextParty?: ResponsibleParty,
+    fixPrUrl?: string
   ): Promise<boolean> => {
     if (!selected || !ready || savingRef.current) return false;
     const changingParty = nextAction === 'change_responsible_party';
     const updateError = changingParty ? setPartyError : setActionError;
     const invalidOperator = validateOperator(operator);
-    if (invalidOperator) {
+    const submittingPr = nextAction === 'submit_pr';
+    if (!submittingPr && invalidOperator) {
       showOperatorError(
         invalidOperator === '请填写提交人'
           ? changingParty
@@ -650,19 +659,20 @@ export const CiPainTrackingProvider: React.FC<{
         ...scope,
         problemKey: trackingProblemKey(selected),
         type: nextAction,
-        operator: operator.trim(),
+        operator: invalidOperator ? 'System' : operator.trim(),
+        ...(submittingPr && { fixPrUrl }),
         reason: nextReason.trim(),
         revision: record?.revision ?? 0,
         ...(nextParty && { responsibleParty: nextParty }),
       });
-      rememberOperator(operator);
+      if (!invalidOperator) rememberOperator(operator);
       onTrackingChanged?.();
       if (!mounted.current) return;
       setRecords((current) => ({ ...current, [data.problemKey]: data }));
       if (!changingParty) setReason('');
       const message = ACTION_SUCCESS_MESSAGES[nextAction];
       toast.success(
-        nextAction === 'confirm' || nextAction === 'restore_valid'
+        ['confirm', 'restore_valid', 'submit_pr'].includes(nextAction)
           ? `${message}，当前状态为「${STATUS_META[data.status].label}」`
           : message
       );
@@ -882,6 +892,9 @@ export const CiPainTrackingProvider: React.FC<{
                 if (actionError) setActionError('');
               }}
               onAction={performAction}
+              onSubmitPr={(url) =>
+                performAction('submit_pr', '', undefined, url)
+              }
               runReview={
                 reviewRows.length ? (
                   <RunReviewTable
@@ -965,7 +978,7 @@ export const CiPainTrackingProvider: React.FC<{
                               ? `${entry.fromParty || '未指定'} → ${
                                   entry.toParty
                                 }`
-                              : value,
+                              : entry.fixPrUrl || value,
                         },
                       ]}
                     />

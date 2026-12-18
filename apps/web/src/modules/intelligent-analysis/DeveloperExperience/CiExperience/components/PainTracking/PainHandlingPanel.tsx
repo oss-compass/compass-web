@@ -237,22 +237,67 @@ const SavedValidityDecision: React.FC<
   );
 };
 
+const RepairForm: React.FC<{
+  saving: boolean;
+  error: string;
+  onSubmit: (url: string) => void;
+}> = ({ saving, error, onSubmit }) => (
+  <PainModalSection title="提交修复">
+    <Form layout="vertical" onFinish={({ url }) => onSubmit(url.trim())}>
+      <Form.Item
+        name="url"
+        label="修复 PR 链接"
+        rules={[
+          { required: true, whitespace: true, message: '请输入修复 PR 链接' },
+          {
+            pattern:
+              /^https?:\/\/[\w.-]+(?::\d+)?\/(?:[^/?#\s]+\/){2,}(?:pulls?|merge_requests)\/[1-9]\d*\/?(?:[?#]\S*)?$/i,
+            message: '请输入有效的修复 PR 链接',
+            transform: (value: string) => value?.trim(),
+          },
+        ]}
+      >
+        <Input
+          aria-label="修复 PR 链接"
+          placeholder="https://gitcode.com/org/repo/pull/123"
+          disabled={saving}
+          maxLength={2048}
+        />
+      </Form.Item>
+      {error && <Alert type="error" showIcon message={error} />}
+      <Button type="primary" htmlType="submit" loading={saving}>
+        提交修复 PR
+      </Button>
+    </Form>
+  </PainModalSection>
+);
+
 const PainHandlingPanel: React.FC<
   DecisionActions & {
     ready: boolean;
     operatorReady: boolean;
+    onSubmitPr: (url: string) => void;
     operatorField: React.ReactNode;
     runReview: React.ReactNode;
     error: string;
   }
-> = ({ ready, operatorReady, operatorField, runReview, error, ...actions }) => {
+> = ({
+  ready,
+  operatorReady,
+  operatorField,
+  runReview,
+  error,
+  onSubmitPr,
+  ...actions
+}) => {
   const [form] = Form.useForm<ValidityFormValues>();
   const valid = Form.useWatch('valid', form);
   const validityLabelId = useId();
   if (!ready && !runReview) return null;
   const awaitingDecision = actions.status === 'pending';
   const canDecide = ready && operatorReady && !actions.saving;
-  return (
+  const awaitingFix = ready && actions.status === 'pending_fix';
+  const review = (
     <PainModalSection
       title="问题审核"
       completed={ready && actions.status === 'confirmed'}
@@ -319,7 +364,9 @@ const PainHandlingPanel: React.FC<
                 operatorReady={operatorReady}
               />
             )}
-            {error && <Alert type="error" showIcon message={error} />}
+            {!awaitingFix && error && (
+              <Alert type="error" showIcon message={error} />
+            )}
             {ready && awaitingDecision && (
               <Button
                 type="primary"
@@ -336,6 +383,18 @@ const PainHandlingPanel: React.FC<
         )}
       </Form>
     </PainModalSection>
+  );
+  if (!awaitingFix) return review;
+  return (
+    <>
+      <RepairForm saving={actions.saving} error={error} onSubmit={onSubmitPr} />
+      <details>
+        <summary className="cursor-pointer text-sm text-slate-600">
+          查看或调整问题审核
+        </summary>
+        {review}
+      </details>
+    </>
   );
 };
 

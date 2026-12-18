@@ -35,7 +35,12 @@ const CiIssueListModal = dynamic(() =>
   import('./CiIssueTable').then((module) => module.CiIssueListModal)
 );
 
-const PROGRESS_STATUS = ['pending', 'confirmed', 'fixed'] as const;
+const PROGRESS_STATUS = [
+  'pending',
+  'pending_fix',
+  'confirmed',
+  'fixed',
+] as const;
 const TEAM_COLUMN_WIDTHS = [64, 210, 110, 138, 230, 110, 100, 110] as const;
 const TEAM_TABLE_WIDTH = TEAM_COLUMN_WIDTHS.reduce(
   (total, width) => total + width,

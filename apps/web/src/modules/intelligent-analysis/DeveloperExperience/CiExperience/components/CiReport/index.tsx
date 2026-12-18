@@ -8,6 +8,8 @@ import type {
 import type { CiReportDataset, CiReportWeek } from '../../api';
 import { problemKey } from '../../helpers';
 import { EmptyState } from '../shared';
+import { useWeeklyMetrics } from '../useWeeklyMetrics';
+import { matchesMetricWeek } from '../../weeklyMetrics';
 import CiReportOverview from './CiReportOverview';
 import CiJourneyPanorama from './CiJourneyPanorama';
 
@@ -28,6 +30,18 @@ type CiReportProps = {
   reportRevision?: string | null;
   onTrackingChanged?: () => void;
   org?: string;
+};
+
+const WeeklyPanorama = (
+  props: React.ComponentProps<typeof CiJourneyPanorama>
+) => {
+  const { data } = useWeeklyMetrics();
+  return (
+    <CiJourneyPanorama
+      {...props}
+      weeklyStages={data?.stages[props.journey.projectName] ?? {}}
+    />
+  );
 };
 
 const CiReport: React.FC<CiReportProps> = ({
@@ -82,6 +96,7 @@ const CiReport: React.FC<CiReportProps> = ({
     );
   }
 
+  const Panorama = matchesMetricWeek(week) ? WeeklyPanorama : CiJourneyPanorama;
   const report = (
     <div className="rounded-3xl border border-white/80 bg-white/90 p-6 shadow-[0_24px_70px_rgba(15,23,42,0.08)] md:p-4">
       <CiReportOverview
@@ -93,7 +108,7 @@ const CiReport: React.FC<CiReportProps> = ({
         problems={problems}
       />
       <div className="mt-2 border-slate-100 pt-5">
-        <CiJourneyPanorama
+        <Panorama
           journey={journey}
           repo={repo}
           day={day}

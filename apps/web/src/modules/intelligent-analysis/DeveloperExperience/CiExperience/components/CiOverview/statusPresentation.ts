@@ -12,6 +12,12 @@ export const CI_OVERVIEW_STATUS_META: Record<
     fill: OVERVIEW_STATUS_COLORS.pending.solidBg,
     valueClassName: 'ov-value-pending',
   },
+  pending_fix: {
+    label: '待修复',
+    color: 'orange',
+    fill: '#f97316',
+    valueClassName: 'ov-value-pending',
+  },
   confirmed: {
     label: '进行中',
     color: 'blue',

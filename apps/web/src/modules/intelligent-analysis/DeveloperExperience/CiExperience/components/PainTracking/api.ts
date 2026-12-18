@@ -93,6 +93,7 @@ export const saveTracking = async (
   payload: TrackingScope & {
     problemKey: string;
     type: TrackingAction;
+    fixPrUrl?: string;
     responsibleParty?: ResponsibleParty;
     operator: string;
     reason: string;

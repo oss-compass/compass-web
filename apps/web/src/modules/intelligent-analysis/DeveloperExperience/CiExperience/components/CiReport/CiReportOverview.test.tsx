@@ -282,7 +282,7 @@ it('preserves a v2 zero score and distinguishes an unscored report', () => {
   expect(screen.queryByText('/ 100')).not.toBeInTheDocument();
 });
 
-it('shows the business-side label and v2 rules even before the historical score is recomputed', () => {
+it('shows the business-side label and v2 rules even before the historical score is recomputed', async () => {
   render(
     <CiReportOverview
       journey={journey}
@@ -306,6 +306,11 @@ it('shows the business-side label and v2 rules even before the historical score 
   expect(screen.queryByText('/ 100')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看综合体验评分规则' }));
   const dialog = screen.getByRole('dialog', { name: '综合体验评分规则' });
+  await waitFor(() =>
+    expect(within(dialog).getByText('二、阶段指标说明')).toBeVisible()
+  );
+  expect(within(dialog).getByText('Flaky 率（业务侧）')).toBeVisible();
+  expect(within(dialog).getByText(/平台\/基建侧指标仅供诊断/)).toBeVisible();
   expect(
     within(dialog).queryByText('社区工程体验报告得分说明')
   ).not.toBeInTheDocument();
@@ -316,11 +321,12 @@ it('shows the business-side label and v2 rules even before the historical score 
     within(dialog).getByText(/痛点计分仅统计责任方为业务团队的痛点/)
   ).toBeInTheDocument();
   expect(within(dialog).getByText('95–100')).toBeInTheDocument();
-  expect(within(dialog).getByText('阶段失败率')).toBeInTheDocument();
+  expect(within(dialog).getByText('门禁与构建效率')).toBeInTheDocument();
+  expect(within(dialog).queryByText('阶段失败率')).not.toBeInTheDocument();
+  expect(within(dialog).queryByText('覆盖率百分数')).not.toBeInTheDocument();
   expect(
-    within(dialog).getByText('本阶段失败 Run 数 ÷ 触达本阶段的 Run 数 × 100%')
-  ).toBeInTheDocument();
-  expect(within(dialog).getByText('覆盖率百分数')).toBeInTheDocument();
+    within(dialog).queryByText('历史周报阶段指标说明（旧口径）')
+  ).not.toBeInTheDocument();
   expect(
     within(dialog).getByText(/总览取各仓最新完整周报的 v2 有效分数/)
   ).toBeInTheDocument();
