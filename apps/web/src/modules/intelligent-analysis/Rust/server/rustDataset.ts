@@ -38,9 +38,9 @@ function getCsvFileNames(dataset: RustDataset): {
 } {
   if (dataset === 'creatio') {
     return {
-      developers: '开发者-CreatIO.csv',
-      organizations: '开发者组织-CreatIO.csv',
-      projects: '项目-CreatIO.csv',
+      developers: '开发者_crate.csv',
+      organizations: '开发者组织_crate.csv',
+      projects: '项目_crate.csv',
     };
   }
   return {
@@ -165,7 +165,7 @@ async function fileExists(targetPath: string): Promise<boolean> {
   }
 }
 
-async function resolveRustDataDir(): Promise<string> {
+export async function resolveRustDataDir(): Promise<string> {
   const candidates = [
     path.resolve(
       process.cwd(),
@@ -173,7 +173,7 @@ async function resolveRustDataDir(): Promise<string> {
       'modules',
       'intelligent-analysis',
       'Rust',
-      'data'
+      'data_2026'
     ),
     path.resolve(
       process.cwd(),
@@ -183,7 +183,7 @@ async function resolveRustDataDir(): Promise<string> {
       'modules',
       'intelligent-analysis',
       'Rust',
-      'data'
+      'data_2026'
     ),
   ];
 

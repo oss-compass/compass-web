@@ -28,6 +28,14 @@ const nextConfig = {
   ],
   compress: false,
   output: 'standalone',
+  outputFileTracingIncludes: {
+    '/api/intelligent-analysis/rust/**': [
+      './src/modules/intelligent-analysis/Rust/data_2026/*.csv',
+    ],
+    '/api/intelligent-analysis/rust/export': [
+      './src/modules/intelligent-analysis/Rust/data_2026/rust_export.xlsx',
+    ],
+  },
   // 为 next-i18next 15.x 设置配置文件路径
   env: {
     NEXT_I18NEXT_CONFIG_PATH: path.resolve('./next-i18next.config.js'),

@@ -7,8 +7,7 @@ import type { RustOverviewResponse } from './types';
 
 type RustDataset = 'global' | 'creatio';
 
-const EXPORT_ALL_DATA_URL =
-  'https://compute.lishengbao.com.cn/downloads/22-25年rust数据.xlsx';
+const EXPORT_ALL_DATA_URL = '/api/intelligent-analysis/rust/export';
 
 const TAB_CONFIG: {
   key: RustDataset;
@@ -18,12 +17,12 @@ const TAB_CONFIG: {
   {
     key: 'global',
     label: '全球',
-    title: '2022-2025年全球 Rust 开源项目分析',
+    title: '全球 Rust 开源项目分析',
   },
   {
     key: 'creatio',
     label: 'crates.io',
-    title: '2022-2025年 crates.io Rust 开源项目分析',
+    title: 'crates.io Rust 开源项目分析',
   },
 ];
 
@@ -89,6 +88,7 @@ const RustPage: React.FC = () => {
         </a>
       </div>
 
+      <p className="mb-1 text-sm font-medium text-slate-600">2022-2026.12</p>
       <h1 className="text-2xl font-semibold leading-tight text-slate-900 md:text-3xl">
         {activeTab.title}
       </h1>
