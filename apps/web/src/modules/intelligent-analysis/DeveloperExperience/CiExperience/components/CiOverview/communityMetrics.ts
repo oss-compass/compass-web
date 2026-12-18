@@ -8,13 +8,17 @@ import {
   LEGACY_SCORING_VERSION,
 } from '../../scoreVersion';
 import {
+  CI_REPOS,
   CI_STAGE_ORDER,
   delta,
   DIM_KEYS,
   DIM_NAME,
   isCiScore,
+  repoSlug,
   type CiDelta,
 } from '../../helpers';
+
+const repoOrder = new Map(CI_REPOS.map(({ key }, index) => [key, index]));
 
 export type CiRepoSummary = {
   repo: CiRepoKey;
@@ -165,7 +169,7 @@ export const computeCommunityOverview = (
     );
     return {
       repo,
-      slug: dataset.name,
+      slug: dataset.name || repoSlug(repo),
       workflow: dataset.workflow,
       days: dataset.days,
       latestDay,
@@ -205,6 +209,11 @@ export const computeCommunityOverview = (
       ),
     };
   });
+  repos.sort(
+    (a, b) =>
+      (repoOrder.get(a.repo) ?? Infinity) -
+      (repoOrder.get(b.repo) ?? Infinity)
+  );
   const days = Array.from(new Set(repos.flatMap((repo) => repo.days))).sort();
   const datePool = repos
     .map((repo) => repo.latestDay)
