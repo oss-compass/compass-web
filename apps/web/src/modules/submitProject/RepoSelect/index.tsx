@@ -38,7 +38,8 @@ const RepoSelect: React.FC<{ onConfirm: (val: string) => void }> = ({
   const [hasMore, setHasMore] = useState(true);
 
   const { isLoading, isFetching, isError, error } = useQuery(
-    ['getRepos', account, page, { org }],
+    // Accounts and owners can have the same names on different providers.
+    ['getRepos', provider, account, page, { org }],
     () => {
       if (org.isUser) {
         return getRepos(provider)({ username: account, page });
