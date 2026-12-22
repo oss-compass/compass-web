@@ -10,7 +10,7 @@ import { CI_OVERVIEW_STATUS_META } from './statusPresentation';
 import type { CiTopIssue } from './communityMetrics';
 
 export type CiReportHref = (repo: string, day?: string) => string;
-const issueName = (issue: CiTopIssue) => issue.kb || issue.title;
+const issueName = (issue: CiTopIssue) => issue.title?.trim() || '暂无问题描述';
 const issueParty = (issue: CiTopIssue) =>
   issue.responsible_party?.trim() || '—';
 const issuePerson = (issue: CiTopIssue) =>
@@ -71,7 +71,7 @@ const CiIssueTable: React.FC<{
     {
       ...columnFilter('problem', '问题', (issue) => [issueName(issue)]),
       render: (_value, issue) => (
-        <Tooltip title={issue.title}>
+        <Tooltip title={issueName(issue)}>
           <button
             type="button"
             className="max-w-full break-words rounded-lg text-left text-sm font-medium text-slate-800 hover:text-blue-600"
@@ -170,7 +170,7 @@ const CiIssueTable: React.FC<{
       />
       <Modal
         open={!!detail}
-        title={detail?.kb || '痛点详情'}
+        title="痛点详情"
         onCancel={() => setDetail(null)}
         footer={null}
         width={760}
@@ -179,7 +179,7 @@ const CiIssueTable: React.FC<{
         {detail && (
           <div className="space-y-5 pt-2 text-sm text-slate-700">
             <p className="whitespace-pre-wrap break-words leading-7">
-              {detail.title}
+              {issueName(detail)}
             </p>
             <Descriptions column={2} size="small">
               <Descriptions.Item label="仓库">{detail.slug}</Descriptions.Item>

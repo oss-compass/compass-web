@@ -845,7 +845,7 @@ it('scores preparation by pain count when only platform-side cells exist', () =>
   const metrics = within(screen.getByRole('region', { name: '指标' }));
   expect(metrics.getAllByText('平台侧')).toHaveLength(2);
   expect(metrics.queryByText('业务侧')).toBeNull();
-  expect(metrics.getByText('平台/基建稳定性')).toBeVisible();
+  expect(metrics.getByText('平台/基建失败率')).toBeVisible();
   expect(metrics.getByText('Flaky 率（平台/基建侧）')).toBeVisible();
   expect(metrics.getAllByText('本期暂无数据')).toHaveLength(2);
   expect(metrics.queryByText('阶段失败率')).toBeNull();

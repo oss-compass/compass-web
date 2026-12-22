@@ -5,7 +5,7 @@ import type {
   WeeklyStages,
 } from '../weeklyMetrics';
 
-const stability = source['平台/基建稳定性'];
+const stability = source['平台/基建失败率'];
 const waste = source.重复触发浪费;
 const flaky = source['Flaky 率（抖动率）'];
 const efficiency = source.门禁与构建效率;
@@ -60,7 +60,7 @@ function results(repo?: string): WeeklyResults {
     repo
   );
   return {
-    '平台/基建稳定性': { value: platform.失败占比, ...rating(platform) },
+    '平台/基建失败率': { value: platform.失败占比, ...rating(platform) },
     重复触发浪费: { value: reruns.重复浪费机时占比, ...rating(reruns) },
     'Flaky 率（平台/基建侧）': { value: environment['平台/环境 Flaky 占比'] },
     'Flaky 率（业务侧）': {
@@ -96,7 +96,7 @@ function stageResults(repo: string, rows: WeeklyResults): WeeklyStages {
     'PR三段壁钟P50(min)'
   ];
   const platform = (stage: keyof typeof failures) => ({
-    name: '平台/基建稳定性' as const,
+    name: '平台/基建失败率' as const,
     value: failures[stage].失败占比 ?? '—',
     detail: '该阶段平台/基建失败数 ÷ 该阶段完结数 × 100%。',
   });

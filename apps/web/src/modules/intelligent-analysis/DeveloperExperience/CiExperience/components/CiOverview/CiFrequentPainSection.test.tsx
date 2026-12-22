@@ -132,6 +132,9 @@ it('limits the ranking to five groups and opens details matching each closure vi
   expect(
     await dialog.findByRole('link', { name: '查看报告', exact: true })
   ).toHaveAttribute('href', '/ci?repo=three');
+  expect(
+    dialog.getByRole('button', { name: '实际问题 three' })
+  ).toHaveTextContent('实际问题 three');
   expect(dialog.getByText('已修复')).toBeInTheDocument();
 });
 

@@ -202,7 +202,7 @@
             },
             "cells": {
               "stability": {
-                "name": "平台/基建稳定性",
+                "name": "平台/基建失败率",
                 "disp": "0.00%"
               },
               "interaction": {

@@ -48,7 +48,7 @@ const CommonIssueList: React.FC<{
   >();
   for (const issue of issues) {
     const type = issue.common_issue_type?.trim() || '共性问题';
-    const title = issue.title || issue.kb;
+    const title = issue.title?.trim() || '暂无问题描述';
     const key = JSON.stringify([type, title]);
     const group = groups.get(key);
     if (group) group.issues.push(issue);

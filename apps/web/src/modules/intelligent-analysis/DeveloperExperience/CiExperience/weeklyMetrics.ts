@@ -10,7 +10,7 @@ const testScale = '0% / 0.2% / 0.5% / 1.5% / 3%。测试执行不足 20 次不�
 export const weeklyMetrics = [
   {
     id: 'platform_stability',
-    name: '平台/基建稳定性',
+    name: '平台/基建失败率',
     side: '平台侧',
     stages: ['构建准备', '静态检查', '编译', '测试验证'],
     description:
