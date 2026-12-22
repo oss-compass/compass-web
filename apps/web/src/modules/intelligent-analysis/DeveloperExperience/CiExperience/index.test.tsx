@@ -365,3 +365,40 @@ it('does not request data until the router is ready', () => {
   render(<CiExperience />);
   expect(useCiReportPageQuery).toHaveBeenCalledWith(undefined, 'week', false);
 });
+
+it('previews only the parent review snapshot without querying published reports', () => {
+  router.query = { reviewPreview: '1' };
+  const original = Object.getOwnPropertyDescriptor(window, 'parent')!;
+  const parent = { postMessage: jest.fn() };
+  Object.defineProperty(window, 'parent', {
+    configurable: true,
+    value: parent,
+  });
+  try {
+    render(<CiExperience />);
+    expect(parent.postMessage).toHaveBeenCalledWith(
+      'ci-review-ready',
+      window.location.origin
+    );
+    const send = (origin: string) =>
+      fireEvent(
+        window,
+        new MessageEvent('message', {
+          source: parent as unknown as Window,
+          origin,
+          data: { type: 'ci-review-snapshot', report: response('ge') },
+        })
+      );
+    send('https://invalid.example');
+    expect(screen.queryByTestId('report')).toBeNull();
+    send(window.location.origin);
+    expect(screen.getByTestId('report')).toHaveTextContent('ge:2026-11-03:80');
+    fireEvent.change(screen.getByRole('combobox', { name: '日期' }), {
+      target: { value: '2026-11-02' },
+    });
+    expect(screen.getByTestId('report')).toHaveTextContent('ge:2026-11-02:80');
+    expect(useCiReportPageQuery).not.toHaveBeenCalled();
+  } finally {
+    Object.defineProperty(window, 'parent', original);
+  }
+});

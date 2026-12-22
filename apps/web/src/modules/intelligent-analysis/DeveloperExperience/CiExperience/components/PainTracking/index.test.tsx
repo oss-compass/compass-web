@@ -1117,3 +1117,168 @@ it('enables tracking for a published historical week and keeps the same day read
   view.unmount();
   client.clear();
 });
+
+it('filters historical detections by current status and links the automatic resolution week', async () => {
+  const openProblem = { ...problem, title: '仍在跟踪', kb: 'open' };
+  mockedFetch.mockResolvedValueOnce({
+    items: [
+      {
+        ...confirmed,
+        status: 'fixed',
+        history: [],
+        revision: 0,
+        weeklyProgress: {
+          firstSeen: '2026-11-02',
+          lastSeen: '2026-11-02',
+          asOf: '2026-11-09',
+          events: [{ type: 'fixed', week: '2026-11-09', status: 'pending' }],
+        },
+      },
+    ],
+  });
+  render(
+    <CiPainTrackingProvider
+      scope={{
+        repo: 'runtime',
+        org: 'cann',
+        workflow: 'ci',
+        period: 'week',
+        week: '2026-11-02',
+        report_revision: 'rev',
+      }}
+      repo="runtime"
+      problems={[problem, openProblem]}
+    >
+      {null}
+    </CiPainTrackingProvider>
+  );
+  const fixedButton = await screen.findByRole('button', {
+    name: '已修复（自动）',
+  });
+  expect(fixedButton.title).toContain('2026-11-09 至 2026-11-15');
+  expect(screen.queryByText('自动修复')).toBeNull();
+  expect(screen.getByText(/处理状态截至 2026-11-15/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('待处理 1'));
+  expect(screen.queryByText('已修复（自动）')).toBeNull();
+  fireEvent.click(screen.getByText('已修复 1'));
+  fireEvent.click(screen.getByRole('button', { name: '已修复（自动）' }));
+  expect(await screen.findByText('系统自动修复')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '查看判定周报' })).toHaveAttribute(
+    'href',
+    '?repo=runtime&org=cann&week=2026-11-09'
+  );
+  expect(screen.queryByText('提交修复 PR')).toBeNull();
+});
+
+it('requests a new PR only when a later run still fails after merge', async () => {
+  const weeklyScope = {
+    repo: 'runtime',
+    org: 'cann',
+    workflow: 'ci',
+    period: 'week' as const,
+    week: '2026-11-09',
+    report_revision: 'rev',
+  };
+  const progress = {
+    firstSeen: '2026-11-02',
+    lastSeen: '2026-11-09',
+    asOf: '2026-11-09',
+    events: [],
+  };
+  const url = 'https://gitcode.com/org/repo/pull/1';
+  const repair = {
+    url,
+    state: 'failed',
+    mergedAt: '2026-11-10T01:00:00Z',
+    detectedAt: '2026-11-10T02:00:00Z',
+    week: weeklyScope.week,
+  };
+  mockedFetch.mockResolvedValueOnce({
+    items: [
+      {
+        ...confirmed,
+        status: 'pending_fix',
+        weeklyProgress: { ...progress, selectedStatus: 'pending_fix', repair },
+      },
+    ],
+  });
+  mockedSave.mockResolvedValueOnce({
+    data: {
+      ...confirmed,
+      weeklyProgress: { ...progress, selectedStatus: 'confirmed' },
+    },
+  });
+  render(
+    <CiPainTrackingProvider
+      scope={weeklyScope}
+      repo="runtime"
+      problems={[problem]}
+    >
+      {null}
+    </CiPainTrackingProvider>
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '待修复' }));
+  await waitFor(() =>
+    expect(screen.getByText(/请在下方填写新的修复 PR 链接/)).toBeVisible()
+  );
+  expect(screen.getByRole('link', { name: '修复 PR #1' })).toHaveAttribute(
+    'href',
+    url
+  );
+  const next = 'https://gitcode.com/org/repo/pull/2';
+  fireEvent.change(screen.getByLabelText('修复 PR 链接'), {
+    target: { value: next },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '提交修复 PR' }));
+  await waitFor(() =>
+    expect(mockedSave).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'submit_pr', fixPrUrl: next })
+    )
+  );
+  await waitFor(() =>
+    expect(screen.queryByLabelText('修复 PR 链接')).toBeNull()
+  );
+});
+
+it('keeps an unmerged GitCode PR under observation on repeated detection', async () => {
+  mockedFetch.mockResolvedValueOnce({
+    items: [
+      {
+        ...confirmed,
+        weeklyProgress: {
+          firstSeen: '2026-11-02',
+          lastSeen: '2026-11-09',
+          asOf: '2026-11-09',
+          events: [],
+          selectedStatus: 'confirmed',
+          repair: {
+            state: 'unmerged',
+            url: 'https://gitcode.com/org/repo/pull/3',
+            mergedAt: null,
+          },
+        },
+      },
+    ],
+  });
+  render(
+    <CiPainTrackingProvider
+      scope={{
+        repo: 'runtime',
+        org: 'cann',
+        workflow: 'ci',
+        period: 'week',
+        week: '2026-11-09',
+        report_revision: 'rev',
+      }}
+      repo="runtime"
+      problems={[problem]}
+    >
+      {null}
+    </CiPainTrackingProvider>
+  );
+  fireEvent.click(await screen.findByRole('button', { name: /进行中/ }));
+  await waitFor(() =>
+    expect(screen.getByText(/尚未合入，继续观测/)).toBeVisible()
+  );
+  expect(screen.queryByLabelText('修复 PR 链接')).toBeNull();
+});

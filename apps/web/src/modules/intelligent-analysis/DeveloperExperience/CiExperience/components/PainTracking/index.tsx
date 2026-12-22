@@ -42,6 +42,7 @@ import {
   validateOperator,
 } from '../../../IssueContribution/components/PainTrackingModal/utils';
 import { fetchTrackings, saveTracking, TrackingApiError } from './api';
+import WeeklyProgress, { WeeklySummary, weekRange } from './WeeklyProgress';
 import { ACTION_LABELS, STATUS_META, trackingProblemKey } from './model';
 import type {
   ResponsibleParty,
@@ -88,39 +89,59 @@ export const CiPainTrackingButton: React.FC<{ problem: CiProblem }> = ({
 }) => {
   const context = useContext(TrackingContext);
   if (!context) return null;
-  const status =
-    context.records[trackingProblemKey(problem)]?.status ?? 'pending';
+  const record = context.records[trackingProblemKey(problem)];
+  const status = record?.status ?? 'pending';
+  const events = record?.weeklyProgress?.events;
+  const last = events?.[events.length - 1];
+  const autoFixed = status === 'fixed' && last?.type === 'fixed';
+  const hint =
+    autoFixed && last
+      ? weekRange(last.week) +
+        ' 的已发布周报中，相关阶段已评估且未检出该痛点，系统自动标记为已修复。点击查看详情'
+      : '点击状态管理该痛点';
+  const reopened = status !== 'invalid' && last?.type === 'reopened';
   const meta = getTrackingStatusMeta(
     { pending: 1, pending_fix: 2, confirmed: 2, fixed: 5, invalid: 6 }[status],
     'fix',
     STATUS_META[status].label
   );
   return (
-    <PainTrackingStatusButton
-      label={
-        context.ready
-          ? meta.label
-          : context.loading
-          ? '状态加载中'
-          : '状态加载失败'
-      }
-      className={
-        context.ready
-          ? meta.className
-          : 'border-dashed border-slate-300 bg-slate-50 text-slate-400'
-      }
-      pending={context.ready && status === 'pending'}
-      disabled={!context.ready}
-      actionLabel={null}
-      title={
-        context.ready
-          ? '点击状态管理该痛点'
-          : context.loading
-          ? '正在加载痛点状态'
-          : '请在痛点问题列表中重试加载'
-      }
-      onClick={() => context.open(problem)}
-    />
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <PainTrackingStatusButton
+        label={
+          context.ready
+            ? autoFixed
+              ? '已修复（自动）'
+              : meta.label
+            : context.loading
+            ? '状态加载中'
+            : '状态加载失败'
+        }
+        className={
+          context.ready
+            ? meta.className
+            : 'border-dashed border-slate-300 bg-slate-50 text-slate-400'
+        }
+        pending={context.ready && status === 'pending'}
+        disabled={!context.ready}
+        actionLabel={null}
+        title={
+          context.ready
+            ? hint
+            : context.loading
+            ? '正在加载痛点状态'
+            : '请在痛点问题列表中重试加载'
+        }
+        onClick={() => context.open(problem)}
+      />
+      {context.ready && last && reopened && (
+        <Tooltip title={weekRange(last.week) + ' 的周报再次检出该痛点。'}>
+          <Tag className="!m-0" color="orange">
+            再次检出
+          </Tag>
+        </Tooltip>
+      )}
+    </span>
   );
 };
 
@@ -131,6 +152,11 @@ export const findStepTime = (
   if (!record || record.status === 'pending') {
     return undefined;
   }
+  if (
+    state === 'pending_fix' &&
+    record.weeklyProgress?.repair?.state === 'failed'
+  )
+    return record.weeklyProgress.repair.detectedAt ?? undefined;
   if (state === 'fixed') return record.observation?.fixedOn ?? undefined;
   const lastResetIndex = record.history
     .map((entry) => entry.action === 'reset' && entry.to === 'pending')
@@ -511,12 +537,54 @@ const TrackingObservation: React.FC<{
       </p>
       <p className="mt-1 text-xs text-slate-500">
         {'lastSeenWeek' in observation
-          ? `最近检出周始于 ${observation.lastSeenWeek}。后续一份已发布周报未检出即自动修复，再次检出后恢复进行中。`
+          ? `最近检出周始于 ${observation.lastSeenWeek}。后续已发布周报中相关阶段已评估且未检出时自动修复，再次检出后恢复原状态。`
           : `最近出现于 ${observation.lastSeenDay}。连续 ${observation.daysRequired} 天的完整日报未检出后自动标记为已修复，再次检出后恢复进行中。`}
       </p>
     </div>
   );
 };
+
+function handlingState(record?: TrackingRecord) {
+  const status = record?.status ?? 'pending';
+  return {
+    status,
+    autoFixed: Boolean(record?.weeklyProgress && status === 'fixed'),
+    selectedStatus: record?.weeklyProgress?.selectedStatus ?? status,
+  };
+}
+
+function TrackingProgress({
+  record,
+  status,
+  scope,
+}: {
+  record?: TrackingRecord;
+  status: TrackingStatus;
+  scope: TrackingScope;
+}) {
+  return (
+    <>
+      {!handlingState(record).autoFixed && (
+        <CiTrackingSteps status={status} record={record} />
+      )}
+      {record?.weeklyProgress ? (
+        <WeeklyProgress
+          progress={record.weeklyProgress}
+          status={status}
+          repo={scope.repo}
+          org={scope.org}
+        />
+      ) : (
+        record?.observation && (
+          <TrackingObservation
+            observation={record.observation}
+            status={status}
+          />
+        )
+      )}
+    </>
+  );
+}
 
 export const CiPainTrackingProvider: React.FC<{
   scope: TrackingScope;
@@ -543,7 +611,7 @@ export const CiPainTrackingProvider: React.FC<{
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<CiProblem | null>(null);
-  const [filter, setFilter] = useState<TrackingStatus | null>(null);
+  const [filter, setFilter] = useState<TrackingStatus | 'open' | null>(null);
   const [listPriority, setListPriority] = useState<CiPri | null>();
   const activePriority =
     listPriority === undefined ? externalPriority : listPriority;
@@ -618,7 +686,7 @@ export const CiPainTrackingProvider: React.FC<{
     [restoreOperator]
   );
   const record = selected ? records[trackingProblemKey(selected)] : undefined;
-  const status = record?.status ?? 'pending';
+  const { status, autoFixed, selectedStatus } = handlingState(record);
   const reviewState = usePainRunReviews(selected ?? undefined);
   const { context: reviewContext, rows: reviewRows } = reviewState;
   const operatorIssue = validateOperator(operator);
@@ -702,11 +770,16 @@ export const CiPainTrackingProvider: React.FC<{
       (!activeDimension || problem.dimkey === activeDimension) &&
       (!activePriority || problem.pri === activePriority)
   );
-  const visibleProblems = scopedProblems.filter(
-    (problem) =>
-      !filter ||
-      (ready &&
-        (records[trackingProblemKey(problem)]?.status ?? 'pending') === filter)
+  const visibleProblems = scopedProblems.filter((problem) =>
+    filter === 'open'
+      ? ready &&
+        !['fixed', 'invalid'].includes(
+          records[trackingProblemKey(problem)]?.status ?? 'pending'
+        )
+      : !filter ||
+        (ready &&
+          (records[trackingProblemKey(problem)]?.status ?? 'pending') ===
+            filter)
   );
   const count = (value: TrackingStatus) =>
     scopedProblems.filter(
@@ -762,6 +835,14 @@ export const CiPainTrackingProvider: React.FC<{
             刷新状态
           </Button>
         </div>
+        <WeeklySummary
+          ready={ready}
+          records={records}
+          totalCount={scopedProblems.length}
+          count={count}
+          filter={filter}
+          setFilter={setFilter}
+        />
         {loadError ? (
           <Alert
             type="error"
@@ -792,7 +873,7 @@ export const CiPainTrackingProvider: React.FC<{
             onChange: setListPriority,
           }}
           statusFilter={{
-            value: filter,
+            value: filter === 'open' ? null : filter,
             options: statusOptions,
             onChange: setFilter,
             allLabel: `全部（${scopedProblems.length}）`,
@@ -824,14 +905,16 @@ export const CiPainTrackingProvider: React.FC<{
       >
         {selected ? (
           <div className="space-y-4">
-            {ready ? <CiTrackingSteps status={status} record={record} /> : null}
+            {ready && (
+              <TrackingProgress record={record} status={status} scope={scope} />
+            )}
             <PainInformation
               problem={selected}
               responsiblePartyField={
                 <ResponsiblePartyField
                   key={trackingProblemKey(selected)}
                   current={getResponsibleParty(selected, record)}
-                  disabled={saving || !ready}
+                  disabled={autoFixed || saving || !ready}
                   operatorReady={!operatorIssue}
                   error={partyError}
                   clearError={() => setPartyError('')}
@@ -841,12 +924,6 @@ export const CiPainTrackingProvider: React.FC<{
                 />
               }
             />
-            {ready && record?.observation && (
-              <TrackingObservation
-                observation={record.observation}
-                status={record.status}
-              />
-            )}
             {!ready && (
               <Alert
                 type={loading ? 'info' : 'error'}
@@ -863,57 +940,60 @@ export const CiPainTrackingProvider: React.FC<{
                 }
               />
             )}
-            <PainHandlingPanel
-              key={`handling:${trackingProblemKey(selected)}`}
-              operatorReady={!operatorIssue}
-              ready={ready}
-              status={status}
-              reason={reason}
-              saving={saving}
-              error={actionError}
-              operatorField={
-                <OperatorField
-                  inputRef={operatorInput}
-                  value={operator}
-                  error={operatorError}
-                  disabled={saving || !ready}
-                  onChange={(value) => {
-                    setOperator(value);
-                    if (operatorError)
-                      setOperatorError(validateOperator(value) || '');
-                  }}
-                  onBlur={() => {
-                    if (operator.trim()) setOperatorError(operatorIssue || '');
-                  }}
-                />
-              }
-              onReasonChange={(value) => {
-                setReason(value);
-                if (actionError) setActionError('');
-              }}
-              onAction={performAction}
-              onSubmitPr={(url) =>
-                performAction('submit_pr', '', undefined, url)
-              }
-              runReview={
-                reviewRows.length ? (
-                  <RunReviewTable
-                    key={trackingProblemKey(selected)}
-                    problem={selected}
-                    reviewState={reviewState}
-                    scope={scope}
-                    operator={operator}
-                    busy={saving || !ready || Boolean(operatorIssue)}
-                    onBusy={(value) => {
-                      savingRef.current = value;
-                      if (mounted.current) setSaving(value);
+            {!autoFixed && (
+              <PainHandlingPanel
+                key={`handling:${trackingProblemKey(selected)}`}
+                operatorReady={!operatorIssue}
+                ready={ready}
+                status={selectedStatus}
+                reason={reason}
+                saving={saving}
+                error={actionError}
+                operatorField={
+                  <OperatorField
+                    inputRef={operatorInput}
+                    value={operator}
+                    error={operatorError}
+                    disabled={saving || !ready}
+                    onChange={(value) => {
+                      setOperator(value);
+                      if (operatorError)
+                        setOperatorError(validateOperator(value) || '');
                     }}
-                    onOperatorInvalid={showOperatorError}
-                    rememberOperator={rememberOperator}
+                    onBlur={() => {
+                      if (operator.trim())
+                        setOperatorError(operatorIssue || '');
+                    }}
                   />
-                ) : null
-              }
-            />
+                }
+                onReasonChange={(value) => {
+                  setReason(value);
+                  if (actionError) setActionError('');
+                }}
+                onAction={performAction}
+                onSubmitPr={(url) =>
+                  performAction('submit_pr', '', undefined, url)
+                }
+                runReview={
+                  reviewRows.length ? (
+                    <RunReviewTable
+                      key={trackingProblemKey(selected)}
+                      problem={selected}
+                      reviewState={reviewState}
+                      scope={scope}
+                      operator={operator}
+                      busy={saving || !ready || Boolean(operatorIssue)}
+                      onBusy={(value) => {
+                        savingRef.current = value;
+                        if (mounted.current) setSaving(value);
+                      }}
+                      onOperatorInvalid={showOperatorError}
+                      rememberOperator={rememberOperator}
+                    />
+                  ) : null
+                }
+              />
+            )}
             {record?.history.length ? (
               <div>
                 <button
@@ -974,11 +1054,18 @@ export const CiPainTrackingProvider: React.FC<{
                             value: string,
                             entry: TrackingRecord['history'][number]
                           ) =>
-                            entry.toParty
-                              ? `${entry.fromParty || '未指定'} → ${
-                                  entry.toParty
-                                }`
-                              : entry.fixPrUrl || value,
+                            entry.toParty ? (
+                              `${entry.fromParty || '未指定'} → ${
+                                entry.toParty
+                              }`
+                            ) : entry.replacedPr ? (
+                              <span>
+                                {entry.fixPrUrl}
+                                <br />原 PR 合入后仍检出痛点，已更换修复链接。
+                              </span>
+                            ) : (
+                              entry.fixPrUrl || value
+                            ),
                         },
                       ]}
                     />

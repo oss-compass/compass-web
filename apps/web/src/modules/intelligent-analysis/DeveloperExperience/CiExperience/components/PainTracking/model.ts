@@ -33,6 +33,14 @@ export type TrackingScope = {
   | { week: string; period: 'week'; report_revision: string }
 );
 
+export type RepairCheck = {
+  url: string;
+  state: 'unmerged' | 'unknown' | 'merged' | 'failed';
+  mergedAt: string | null;
+  week?: string;
+  detectedAt?: string | null;
+};
+
 export type TrackingRecord = {
   problemKey: string;
   status: TrackingStatus;
@@ -40,6 +48,18 @@ export type TrackingRecord = {
   updatedAt: string;
   manualDecision?: boolean;
   responsibleParty?: ResponsibleParty | null;
+  weeklyProgress?: {
+    selectedStatus?: TrackingStatus;
+    repair?: RepairCheck;
+    firstSeen: string;
+    lastSeen: string;
+    asOf: string;
+    events: Array<{
+      week: string;
+      type: 'fixed' | 'reopened';
+      status: TrackingStatus;
+    }>;
+  };
   observation?:
     | ((
         | {
@@ -63,6 +83,7 @@ export type TrackingRecord = {
     operator: string;
     reason: string;
     fixPrUrl?: string;
+    replacedPr?: RepairCheck;
     fromParty?: string | null;
     toParty?: ResponsibleParty;
     at: string;

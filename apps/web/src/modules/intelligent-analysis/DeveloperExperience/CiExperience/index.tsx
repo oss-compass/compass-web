@@ -1,9 +1,10 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import type { CiReportPageResponse } from './api';
 import { repoKeyToQuery } from './helpers';
 import type { CiRepoKey } from './types';
 import { useCiReportPageQuery } from './queries';
+import LabeledReportSelect from '../components/LabeledReportSelect';
 import ExperienceBackLink from '../components/ExperienceBackLink';
 import CiControls, { type CiReportPeriod } from './components/CiControls';
 import CiReport from './components/CiReport';
@@ -49,7 +50,68 @@ const readReportRoute = (query: ReturnType<typeof useRouter>['query']) => {
   return { repo, period, request: week ? `week:${week}` : day || period };
 };
 
+// 审核预览只使用父窗口传入的审核快照，不拉取当前线上报告或传入可写版本。
+const ReviewPreview = () => {
+  const [report, setReport] = useState<CiReportPageResponse>();
+  const [date, setDate] = useState<string>();
+  useEffect(() => {
+    if (window.parent === window) return;
+    const origin = document.referrer
+      ? new URL(document.referrer).origin
+      : window.location.origin;
+    const receive = (event: MessageEvent) => {
+      if (
+        event.source !== window.parent ||
+        event.origin !== origin ||
+        event.data?.type !== 'ci-review-snapshot'
+      )
+        return;
+      const next: CiReportPageResponse = event.data.report;
+      if (!next?.dataset?.days?.length || !next.journey?.boards || !next.repo)
+        return;
+      setReport(next);
+      window.removeEventListener('message', receive);
+    };
+    window.addEventListener('message', receive);
+    window.parent.postMessage('ci-review-ready', origin);
+    return () => window.removeEventListener('message', receive);
+  }, []);
+  if (!report?.dataset || !report.journey || !report.repo)
+    return <CiDataState loading />;
+  const days = report.dataset.days;
+  const day = date ?? days[days.length - 1];
+  return (
+    <div className="flex flex-col gap-5 p-5">
+      {days.length > 1 && (
+        <LabeledReportSelect
+          label="日期"
+          value={day}
+          onChange={setDate}
+          options={[...days]
+            .reverse()
+            .map((value) => ({ value, label: value }))}
+        />
+      )}
+      <CiReport
+        key={day}
+        data={report.dataset}
+        journey={report.journey}
+        repo={report.repo}
+        day={day}
+        week={report.selected_week ?? undefined}
+        context={report.report_context?.boards[day]}
+      />
+    </div>
+  );
+};
+
 const CiExperience: React.FC<{ org?: string }> = ({ org }) => {
+  const router = useRouter();
+  if (router.query.reviewPreview === '1') return <ReviewPreview />;
+  return <PublishedReport org={org} />;
+};
+
+const PublishedReport: React.FC<{ org?: string }> = ({ org }) => {
   const router = useRouter();
   const supportedOrg = !org || org.toLowerCase() === 'cann';
   const route = readReportRoute(router.query);
