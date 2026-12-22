@@ -63,6 +63,19 @@ export const reportStageMetrics = (
 ): WeeklyStageMetric[] | undefined => {
   const definitions = stageMetricDefinitions(stage.seg);
   if (!definitions.length) return undefined;
+  const observations = stage.observations;
+  if (observations) {
+    return definitions.map(({ id, name, detail }) => {
+      const row = observations.find((item) => item.metric_id === id);
+      const value =
+        row?.value == null
+          ? '本期暂无数据'
+          : row.unit === '%'
+          ? row.value.toFixed(2) + '%'
+          : row.value + ' min';
+      return { name, detail, value };
+    });
+  }
   const values = new Map<string, string>();
   for (const { key } of DIM_META) {
     const cell = stage.cells?.[key];

@@ -9,6 +9,16 @@ const problem = {
 } as CiProblem;
 
 describe('CI pain identity and action availability', () => {
+  it('uses reviewed identities across title changes and separates same-title pains', () => {
+    const reviewed = { ...problem, tracking_key: 'ci:123' };
+    expect(trackingProblemKey({ ...reviewed, title: '改写标题' })).toBe(
+      'ci:123'
+    );
+    expect(
+      uniqueProblems([reviewed, { ...reviewed, tracking_key: 'ci:456' }])
+    ).toHaveLength(2);
+  });
+
   it('shares one record across journey stages and does not merge distinct problems', () => {
     const anotherStage = { ...problem, seg: '单元测试' };
     const anotherDimension = { ...problem, dimkey: 'efficiency' as const };

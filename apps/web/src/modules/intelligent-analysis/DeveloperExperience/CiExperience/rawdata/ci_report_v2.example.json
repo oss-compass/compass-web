@@ -1,0 +1,253 @@
+{
+  "_meta": {
+    "pain_schema_version": 2,
+    "ci_scoring_input_version": 2,
+    "generated_at": "2026-12-21T09:00:00+08:00",
+    "rulebook_version": "example-rulebook-1"
+  },
+  "demo_ci": {
+    "name": "demo-ci",
+    "workflow": "demo-pr",
+    "weekly_reports": {
+      "2026-12-14": {
+        "week_end": "2026-12-20",
+        "report_status": "finalized",
+        "gate_summary": {
+          "green_pr_count": 500,
+          "within_30m_count": 425,
+          "end_to_end_p50_min": 30,
+          "on_time_percent": 85
+        },
+        "journey": [
+          {
+            "seg": "构建准备",
+            "observations": [
+              {
+                "metric_id": "platform_stability",
+                "side": "platform",
+                "value": 0,
+                "unit": "%",
+                "numerator": 0,
+                "denominator": 1000
+              },
+              {
+                "metric_id": "environment_flaky",
+                "side": "platform",
+                "value": 0,
+                "unit": "%",
+                "numerator": 0,
+                "denominator": 1000
+              }
+            ],
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": []
+            }
+          },
+          {
+            "seg": "静态检查",
+            "observations": [
+              {
+                "metric_id": "platform_stability",
+                "side": "platform",
+                "value": 1,
+                "unit": "%",
+                "numerator": 10,
+                "denominator": 1000
+              },
+              {
+                "metric_id": "gate_efficiency",
+                "side": "business",
+                "value": 3.2,
+                "unit": "min",
+                "segment": "代码检查"
+              }
+            ],
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": [
+                {
+                  "metric_id": "gate_efficiency",
+                  "score": 80
+                }
+              ]
+            }
+          },
+          {
+            "seg": "编译",
+            "observations": [
+              {
+                "metric_id": "platform_stability",
+                "side": "platform",
+                "value": 0.5,
+                "unit": "%",
+                "numerator": 5,
+                "denominator": 1000
+              },
+              {
+                "metric_id": "gate_efficiency",
+                "side": "business",
+                "value": 8.6,
+                "unit": "min",
+                "segment": "代码验证"
+              }
+            ],
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": [
+                {
+                  "metric_id": "gate_efficiency",
+                  "score": 80
+                }
+              ]
+            }
+          },
+          {
+            "seg": "测试验证",
+            "observations": [
+              {
+                "metric_id": "platform_stability",
+                "side": "platform",
+                "value": 0.3,
+                "unit": "%",
+                "numerator": 3,
+                "denominator": 1000
+              },
+              {
+                "metric_id": "environment_flaky",
+                "side": "platform",
+                "value": 0.1,
+                "unit": "%",
+                "numerator": 1,
+                "denominator": 1000
+              },
+              {
+                "metric_id": "case_flaky",
+                "side": "business",
+                "value": 0.5,
+                "unit": "%",
+                "numerator": 5,
+                "denominator": 1000
+              },
+              {
+                "metric_id": "gate_efficiency",
+                "side": "business",
+                "value": 12,
+                "unit": "min",
+                "segment": "功能验证"
+              },
+              {
+                "metric_id": "test_crash_timeout",
+                "side": "business",
+                "value": 1.5,
+                "unit": "%",
+                "numerator": 15,
+                "denominator": 1000
+              }
+            ],
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": [
+                {
+                  "metric_id": "case_flaky",
+                  "score": 80
+                },
+                {
+                  "metric_id": "gate_efficiency",
+                  "score": 80
+                },
+                {
+                  "metric_id": "test_crash_timeout",
+                  "score": 60
+                }
+              ]
+            }
+          },
+          {
+            "seg": "反馈与修复",
+            "observations": [
+              {
+                "metric_id": "repeat_waste",
+                "side": "platform",
+                "value": 4,
+                "unit": "%",
+                "numerator": 40,
+                "denominator": 1000
+              },
+              {
+                "metric_id": "environment_flaky",
+                "side": "platform",
+                "value": 0,
+                "unit": "%",
+                "numerator": 0,
+                "denominator": 1000
+              },
+              {
+                "metric_id": "case_flaky",
+                "side": "business",
+                "value": 0.5,
+                "unit": "%",
+                "numerator": 5,
+                "denominator": 1000
+              }
+            ],
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": [
+                {
+                  "metric_id": "case_flaky",
+                  "score": 80
+                }
+              ]
+            }
+          }
+        ],
+        "problems": [
+          {
+            "kb": "compile_missing_header",
+            "title": "编译任务缺少声明所需的头文件",
+            "seg": "编译",
+            "pri": "P1",
+            "responsible_party": "业务团队",
+            "dimkey": "stability",
+            "impact_runs": 1,
+            "impact_prs": 1,
+            "root_cause": {
+              "status": "known",
+              "summary": "编译目标引用了新增类型，源文件未包含声明该类型的头文件。"
+            },
+            "evidence": [
+              {
+                "text": "编译日志显示 example.cpp 中的 ExampleType 未声明。",
+                "run_id": "12345678",
+                "step": "compile",
+                "line": 215
+              }
+            ],
+            "runs": [
+              {
+                "id": "12345678",
+                "n": 140,
+                "pr": "233",
+                "t": "2026-12-14T10:25:30+08:00",
+                "stage": "compile",
+                "job": "build-target",
+                "msg": "example.cpp:42: error: 'ExampleType' was not declared\nCompilation terminated.",
+                "rule_id": "code/compile/missing_header"
+              }
+            ],
+            "recommendations": [
+              {
+                "action": "在编译目标中显式引入声明所需的头文件。",
+                "executor": "业务团队"
+              },
+              {
+                "action": "在相同编译配置下重新运行目标任务，确认问题已修复。"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

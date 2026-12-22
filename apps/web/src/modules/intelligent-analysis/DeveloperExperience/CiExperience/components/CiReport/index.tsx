@@ -96,7 +96,11 @@ const CiReport: React.FC<CiReportProps> = ({
     );
   }
 
-  const Panorama = matchesMetricWeek(week) ? WeeklyPanorama : CiJourneyPanorama;
+  const Panorama =
+    matchesMetricWeek(week) &&
+    !journeyBoard?.stages.some((stage) => stage.observations)
+      ? WeeklyPanorama
+      : CiJourneyPanorama;
   const report = (
     <div className="rounded-3xl border border-white/80 bg-white/90 p-6 shadow-[0_24px_70px_rgba(15,23,42,0.08)] md:p-4">
       <CiReportOverview

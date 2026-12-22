@@ -1077,8 +1077,10 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
   currentScoring = true,
 }) => {
   const board = journey.boards[day];
+  const hasStageMetrics =
+    weeklyStages || board?.stages.some((stage) => stage.observations);
   const useStageMapping =
-    weekly || Boolean(weeklyStages) || day >= metricWeek.week_start;
+    hasStageMetrics || weekly || day >= metricWeek.week_start;
   const reportStages = (board?.stages ?? []).map((stage) =>
     useStageMapping
       ? {
@@ -1093,7 +1095,7 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
   );
   const detailStages = !currentScoring
     ? reportStages.map((stage) => ({ ...stage, segscore: null }))
-    : weeklyStages
+    : hasStageMetrics
     ? reportStages
     : scoring
     ? reportStages.filter(
@@ -1101,7 +1103,7 @@ const CiJourneyPanorama: React.FC<CiJourneyPanoramaProps> = ({
       )
     : stages;
   const showWeeklyStages =
-    weeklyStages ||
+    hasStageMetrics ||
     (weekly &&
       currentScoring &&
       detailStages.some(

@@ -1,0 +1,266 @@
+{
+  "_meta": {
+    "pain_schema_version": 2,
+    "ci_scoring_input_version": 1,
+    "generated_at": "2026-12-21T09:00:00+08:00",
+    "rulebook_version": "example-rulebook-1"
+  },
+  "demo_ci": {
+    "name": "demo-ci",
+    "workflow": "demo-pr",
+    "days": ["2026-11-30", "2026-12-01"],
+    "boards": {
+      "2026-11-30": {
+        "report_status": "finalized",
+        "dims": [
+          {
+            "key": "stability",
+            "name": "稳定性",
+            "vals": [
+              [
+                "平台失败率",
+                {
+                  "v": "5%"
+                }
+              ]
+            ]
+          },
+          {
+            "key": "efficiency",
+            "name": "效率",
+            "vals": [
+              [
+                "整体按时完成率",
+                {
+                  "v": "92%"
+                }
+              ]
+            ]
+          }
+        ],
+        "scores": {
+          "caliber": "score-v0.9.0-20261123",
+          "total": 82,
+          "grade": "B",
+          "dims": {
+            "stability": {
+              "metrics": {
+                "平台失败率": 95
+              }
+            },
+            "efficiency": {
+              "metrics": {
+                "整体按时完成率": 92
+              }
+            }
+          }
+        },
+        "journey": [
+          {
+            "seg": "编译",
+            "segscore": 80,
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": [
+                {
+                  "metric_id": "run_failure_rate",
+                  "score": 95
+                },
+                {
+                  "metric_id": "stage_duration",
+                  "score": 85
+                }
+              ]
+            },
+            "cells": {
+              "stability": {
+                "name": "阶段失败率（全车道）",
+                "disp": "5%"
+              },
+              "efficiency": {
+                "name": "阶段耗时中位",
+                "disp": "3.2 min"
+              }
+            }
+          }
+        ],
+        "problems": [
+          {
+            "kb": "compile_missing_header",
+            "title": "编译任务缺少声明所需的头文件",
+            "seg": "编译",
+            "pri": "P1",
+            "responsible_party": "业务团队",
+            "dimkey": "stability",
+            "impact_runs": 1,
+            "impact_prs": 1,
+            "root_cause": {
+              "status": "known",
+              "summary": "编译目标引用了新增类型，源文件未包含声明该类型的头文件。"
+            },
+            "evidence": [
+              {
+                "text": "编译日志显示 example.cpp 中的 ExampleType 未声明。",
+                "run_id": "12345678",
+                "step": "compile",
+                "line": 215
+              }
+            ],
+            "runs": [
+              {
+                "id": "12345678",
+                "n": 140,
+                "pr": "233",
+                "t": "2026-11-30T10:25:30+08:00",
+                "stage": "compile",
+                "job": "build-target",
+                "msg": "example.cpp:42: error: 'ExampleType' was not declared\nCompilation terminated.",
+                "rule_id": "code/compile/missing_header"
+              }
+            ],
+            "recommendations": [
+              {
+                "action": "在编译目标中显式引入声明所需的头文件。",
+                "executor": "业务团队"
+              },
+              {
+                "action": "在相同编译配置下重新运行目标任务，确认问题已修复。"
+              }
+            ]
+          }
+        ]
+      },
+      "2026-12-01": {
+        "report_status": "partial",
+        "journey": [
+          {
+            "seg": "编译",
+            "scoring_input": {
+              "state": "not_evaluated",
+              "metrics": []
+            }
+          }
+        ],
+        "problems": []
+      }
+    },
+    "weekly_reports": {
+      "2026-12-14": {
+        "report_status": "finalized",
+        "week_end": "2026-12-20",
+        "problems": [
+          {
+            "kb": "compile_missing_header",
+            "title": "编译任务缺少声明所需的头文件",
+            "seg": "编译",
+            "pri": "P1",
+            "responsible_party": "业务团队",
+            "dimkey": "stability",
+            "impact_runs": 1,
+            "impact_prs": 1,
+            "root_cause": {
+              "status": "known",
+              "summary": "编译目标引用了新增类型，源文件未包含声明该类型的头文件。"
+            },
+            "evidence": [
+              {
+                "text": "编译日志显示 example.cpp 中的 ExampleType 未声明。",
+                "run_id": "12345678",
+                "step": "compile",
+                "line": 215
+              }
+            ],
+            "runs": [
+              {
+                "id": "12345678",
+                "n": 140,
+                "pr": "233",
+                "t": "2026-12-14T10:25:30+08:00",
+                "stage": "compile",
+                "job": "build-target",
+                "msg": "example.cpp:42: error: 'ExampleType' was not declared\nCompilation terminated.",
+                "rule_id": "code/compile/missing_header"
+              }
+            ],
+            "recommendations": [
+              {
+                "action": "在编译目标中显式引入声明所需的头文件。",
+                "executor": "业务团队"
+              },
+              {
+                "action": "在相同编译配置下重新运行目标任务，确认问题已修复。"
+              }
+            ]
+          }
+        ],
+        "journey": [
+          {
+            "seg": "构建准备",
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": []
+            },
+            "cells": {
+              "stability": {
+                "name": "平台/基建稳定性",
+                "disp": "0.00%"
+              },
+              "interaction": {
+                "name": "Flaky 率（平台/基建侧）",
+                "disp": "0.00%"
+              }
+            }
+          },
+          {
+            "seg": "静态检查",
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": [
+                {
+                  "metric_id": "stage_duration",
+                  "score": 88
+                }
+              ]
+            }
+          },
+          {
+            "seg": "编译",
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": [
+                {
+                  "metric_id": "stage_duration",
+                  "score": 88
+                }
+              ]
+            }
+          },
+          {
+            "seg": "测试验证",
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": [
+                {
+                  "metric_id": "stage_duration",
+                  "score": 88
+                }
+              ]
+            }
+          },
+          {
+            "seg": "反馈与修复",
+            "scoring_input": {
+              "state": "evaluated",
+              "metrics": [
+                {
+                  "metric_id": "retry_failure_rate",
+                  "score": 95
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

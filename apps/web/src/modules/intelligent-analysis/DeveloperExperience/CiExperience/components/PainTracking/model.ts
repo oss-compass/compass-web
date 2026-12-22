@@ -101,8 +101,9 @@ export const ACTIONS: Record<TrackingStatus, TrackingAction[]> = {
 };
 
 // 不包含步骤：同一痛点在多个步骤、维度详情中的入口必须共享判读。
-// 同仓库、同流水线共享跨日报的判定与观测状态。
+// 已审核周报使用持久标识，旧报告和日报兼容原有记录。
 export const trackingProblemKey = (problem: CiProblem): string =>
+  problem.tracking_key ||
   JSON.stringify([problem.dimkey, problem.kb, problem.title]);
 
 export const uniqueProblems = (problems: CiProblem[]): CiProblem[] =>

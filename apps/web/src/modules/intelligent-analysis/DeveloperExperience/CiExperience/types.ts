@@ -93,6 +93,7 @@ export type CiRecommendation = {
 
 /** 单个问题卡 */
 export type CiProblem = CiRuleReference & {
+  tracking_key?: string;
   pri: CiPri;
   dim: string;
   kb: string;
@@ -361,6 +362,15 @@ export type CiJourneyFocus = {
 
 /** 单个旅程段（每卡=段综合分 + 星级 + 状态词 + 段三宫格；点卡进入段详情） */
 export type CiJourneyStage = {
+  observations?: Array<{
+    metric_id: string;
+    side: 'platform' | 'business';
+    value: number | null;
+    unit: '%' | 'min';
+    numerator?: number | null;
+    denominator?: number | null;
+    segment?: string;
+  }>;
   description?: string;
   /** 段名（触发确认 / 构建准备 / …），同时用作段唯一标识 */
   seg: string;

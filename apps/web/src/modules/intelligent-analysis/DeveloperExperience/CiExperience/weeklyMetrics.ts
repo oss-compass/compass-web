@@ -9,6 +9,7 @@ const testScale = '0% / 0.2% / 0.5% / 1.5% / 3%。测试执行不足 20 次不�
 
 export const weeklyMetrics = [
   {
+    id: 'platform_stability',
     name: '平台/基建稳定性',
     side: '平台侧',
     stages: ['构建准备', '静态检查', '编译', '测试验证'],
@@ -19,6 +20,7 @@ export const weeklyMetrics = [
     scale: '0% / 1% / 2.5% / 5% / 10%。T4 微量仓（不足 20 次）不评分。',
   },
   {
+    id: 'repeat_waste',
     name: '重复触发浪费',
     side: '平台侧',
     stages: ['反馈与修复'],
@@ -28,6 +30,7 @@ export const weeklyMetrics = [
     scale: '0% / 1% / 3% / 6% / 12%。T4 微量仓（不足 20 次）不评分。',
   },
   {
+    id: 'environment_flaky',
     name: 'Flaky 率（平台/基建侧）',
     diagnostic: true,
     side: '平台侧',
@@ -37,6 +40,7 @@ export const weeklyMetrics = [
     scale: '仅作诊断，已计入稳定性，不重复扣分。',
   },
   {
+    id: 'case_flaky',
     name: 'Flaky 率（业务侧）',
     aliases: ['Flaky 率（项目侧）'],
     side: '业务侧',
@@ -47,6 +51,7 @@ export const weeklyMetrics = [
     scale: testScale,
   },
   {
+    id: 'gate_efficiency',
     name: '门禁与构建效率',
     side: '业务侧',
     stages: ['静态检查', '编译', '测试验证'],
@@ -58,6 +63,7 @@ export const weeklyMetrics = [
       '0 / 20 / 30 / 45 / 90 分钟。绿灯 PR 不足 10 次或 T4 微量仓（不足 20 次）不评分。',
   },
   {
+    id: 'test_crash_timeout',
     name: '测试异常崩溃/超时率',
     side: '业务侧',
     stages: ['测试验证'],
@@ -90,7 +96,8 @@ const gateDetails: Record<string, string> = {
 export const stageMetricDefinitions = (stage: string) =>
   weeklyMetrics
     .filter((metric) => metric.stages.some((seg) => seg === stage))
-    .map(({ name }) => ({
+    .map(({ name, id }) => ({
+      id,
       name,
       detail: name === '门禁与构建效率' ? gateDetails[stage] : undefined,
     }));

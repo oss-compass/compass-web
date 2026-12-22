@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { reportStageMetrics } from './journeySummary';
 import CiJourneyPanorama from './CiJourneyPanorama';
 import { problemKey } from '../../helpers';
 import type {
@@ -856,4 +857,28 @@ it('scores preparation by pain count when only platform-side cells exist', () =>
       '100'
     )
   ).toBeVisible();
+});
+
+it('uses V2 observations by ID even when the same week has snapshot data', () => {
+  const metrics = reportStageMetrics(
+    {
+      ...stage('构建准备'),
+      observations: [
+        {
+          metric_id: 'environment_flaky',
+          side: 'platform',
+          value: null,
+          unit: '%',
+        },
+        {
+          metric_id: 'platform_stability',
+          side: 'platform',
+          value: 0,
+          unit: '%',
+        },
+      ],
+    },
+    weeklySnapshot.stages.pypto['构建准备']
+  );
+  expect(metrics?.map((m) => m.value)).toEqual(['0.00%', '本期暂无数据']);
 });
