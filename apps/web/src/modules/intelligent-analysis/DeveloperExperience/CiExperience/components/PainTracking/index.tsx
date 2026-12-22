@@ -97,7 +97,7 @@ export const CiPainTrackingButton: React.FC<{ problem: CiProblem }> = ({
   const hint =
     autoFixed && last
       ? weekRange(last.week) +
-        ' 的已发布周报中，相关阶段已评估且未检出该痛点，系统自动标记为已修复。点击查看详情'
+        ' 的已发布周报中，修复 PR 已合入，相关阶段已评估且未检出该痛点，系统自动标记为已修复。点击查看详情'
       : '点击状态管理该痛点';
   const reopened = status !== 'invalid' && last?.type === 'reopened';
   const meta = getTrackingStatusMeta(
@@ -537,7 +537,7 @@ const TrackingObservation: React.FC<{
       </p>
       <p className="mt-1 text-xs text-slate-500">
         {'lastSeenWeek' in observation
-          ? `最近检出周始于 ${observation.lastSeenWeek}。后续已发布周报中相关阶段已评估且未检出时自动修复，再次检出后恢复原状态。`
+          ? `最近检出周始于 ${observation.lastSeenWeek}。修复 PR 合入后，后续已发布周报中相关阶段均已评估且未检出时自动标记为已修复。合入后再次检出须提交新 PR。`
           : `最近出现于 ${observation.lastSeenDay}。连续 ${observation.daysRequired} 天的完整日报未检出后自动标记为已修复，再次检出后恢复进行中。`}
       </p>
     </div>

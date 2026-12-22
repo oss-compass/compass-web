@@ -38,8 +38,7 @@ describe('community engineering repository category aggregation', () => {
       pending: 1,
       confirmed: 1,
       fixed: 1,
-      invalid: 1,
-      total: 4,
+      total: 3,
     });
     expect(result.closeRate).toBeCloseTo(100 / 3);
   });

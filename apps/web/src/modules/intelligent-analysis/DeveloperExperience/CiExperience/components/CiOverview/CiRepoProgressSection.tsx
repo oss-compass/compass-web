@@ -19,6 +19,8 @@ import { Alert, Table, Tooltip } from 'antd';
 import type { TableProps } from 'antd';
 import {
   countPainProgress,
+  progressStatus,
+  TRACKING_STATES,
   type CiRepoSummary,
   type CiTopIssue,
 } from './communityMetrics';
@@ -35,12 +37,6 @@ const CiIssueListModal = dynamic(() =>
   import('./CiIssueTable').then((module) => module.CiIssueListModal)
 );
 
-const PROGRESS_STATUS = [
-  'pending',
-  'pending_fix',
-  'confirmed',
-  'fixed',
-] as const;
 const TEAM_COLUMN_WIDTHS = [64, 210, 110, 138, 230, 110, 100, 110] as const;
 const TEAM_TABLE_WIDTH = TEAM_COLUMN_WIDTHS.reduce(
   (total, width) => total + width,
@@ -161,7 +157,9 @@ const CiRepoProgressSection: React.FC<Props> = ({
               ...summary,
               teamName,
               repoCategory,
-              issues: issues.filter((issue) => issue.repo === repo),
+              issues: issues.filter(
+                (issue) => issue.repo === repo && issue.status !== 'invalid'
+              ),
             },
           ]
         : [];
@@ -189,18 +187,18 @@ const CiRepoProgressSection: React.FC<Props> = ({
     return (
       <div onClick={(event) => event.stopPropagation()}>
         <IssueProgressBar
-          states={PROGRESS_STATUS.map((status) => ({
+          states={TRACKING_STATES.map((status) => ({
             key: status,
             label: CI_OVERVIEW_STATUS_META[status].label,
             value: counts[status],
             color: CI_OVERVIEW_STATUS_META[status].fill,
           }))}
           onStateClick={(status) => {
-            const bucket = PROGRESS_STATUS.find((state) => state === status);
+            const bucket = TRACKING_STATES.find((state) => state === status);
             if (!bucket) return;
             openIssues(
               `${title} · ${CI_OVERVIEW_STATUS_META[bucket].label}`,
-              values.filter((issue) => issue.status === bucket)
+              values.filter((issue) => progressStatus(issue.status) === bucket)
             );
           }}
         />

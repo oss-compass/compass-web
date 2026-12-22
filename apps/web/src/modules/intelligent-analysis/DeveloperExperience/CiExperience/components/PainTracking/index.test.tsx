@@ -1253,6 +1253,7 @@ it('keeps an unmerged GitCode PR under observation on repeated detection', async
           selectedStatus: 'confirmed',
           repair: {
             state: 'unmerged',
+            detectedAt: '2026-11-10T02:01:00Z',
             url: 'https://gitcode.com/org/repo/pull/3',
             mergedAt: null,
           },
@@ -1280,5 +1281,6 @@ it('keeps an unmerged GitCode PR under observation on repeated detection', async
   await waitFor(() =>
     expect(screen.getByText(/尚未合入，继续观测/)).toBeVisible()
   );
+  expect(screen.getByText(/再次检出时间.*10:01:00/)).toBeVisible();
   expect(screen.queryByLabelText('修复 PR 链接')).toBeNull();
 });

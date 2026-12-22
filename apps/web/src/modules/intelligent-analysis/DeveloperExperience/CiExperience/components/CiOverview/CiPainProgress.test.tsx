@@ -39,7 +39,14 @@ it('keeps zero-problem progress at 100 percent and uses the shared overview stat
   ['待处理', '进行中', '已修复', '闭环率'].forEach((label) => {
     expect(screen.getAllByText(label).length).toBeGreaterThan(0);
   });
-  ['待确认', '已确认待修复', '已修复待复测', '修复率'].forEach((label) => {
+  [
+    '非有效问题',
+    '待修复',
+    '待确认',
+    '已确认待修复',
+    '已修复待复测',
+    '修复率',
+  ].forEach((label) => {
     expect(screen.queryByText(label)).not.toBeInTheDocument();
   });
   expect(screen.queryByText('已消退')).not.toBeInTheDocument();

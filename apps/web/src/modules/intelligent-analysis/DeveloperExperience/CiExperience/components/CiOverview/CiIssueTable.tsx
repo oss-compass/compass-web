@@ -7,7 +7,7 @@ import type { CiPri } from '../../types';
 import { SeverityBadge } from '../../../../UserJourney/OverviewDashboard/Badges';
 import { getSeverityLabel } from '../../../../UserJourney/OverviewDashboard/utils';
 import { CI_OVERVIEW_STATUS_META } from './statusPresentation';
-import type { CiTopIssue } from './communityMetrics';
+import { progressStatus, type CiTopIssue } from './communityMetrics';
 
 export type CiReportHref = (repo: string, day?: string) => string;
 const issueName = (issue: CiTopIssue) => issue.title?.trim() || '暂无问题描述';
@@ -115,14 +115,14 @@ const CiIssueTable: React.FC<{
       ...columnFilter(
         'status',
         '处理状态',
-        (issue) => [issue.status],
+        (issue) => [progressStatus(issue.status)],
         statusLabel
       ),
       dataIndex: 'status',
       width: '13%',
       render: (status: CiTopIssue['status']) => (
-        <Tag color={CI_OVERVIEW_STATUS_META[status].color}>
-          {CI_OVERVIEW_STATUS_META[status].label}
+        <Tag color={CI_OVERVIEW_STATUS_META[progressStatus(status)].color}>
+          {CI_OVERVIEW_STATUS_META[progressStatus(status)].label}
         </Tag>
       ),
     },
@@ -190,7 +190,7 @@ const CiIssueTable: React.FC<{
                 <SeverityBadge severity={detail.pri} />
               </Descriptions.Item>
               <Descriptions.Item label="处理状态">
-                {CI_OVERVIEW_STATUS_META[detail.status].label}
+                {CI_OVERVIEW_STATUS_META[progressStatus(detail.status)].label}
               </Descriptions.Item>
               <Descriptions.Item label="维度">
                 {detail.dim || '—'}

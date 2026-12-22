@@ -52,7 +52,9 @@ export function RepairNotice({
       {check.mergedAt && (
         <> 于 {chinaTime(check.mergedAt)} 合入（北京时间）。</>
       )}
-      {check.state === 'merged' && '尚无合入后再次检出的记录，继续观测。'}
+      {!failed && check.detectedAt && (
+        <p>再次检出时间　{chinaTime(check.detectedAt)}（北京时间）</p>
+      )}
       {failed && check.week && (
         <p>
           {check.detectedAt

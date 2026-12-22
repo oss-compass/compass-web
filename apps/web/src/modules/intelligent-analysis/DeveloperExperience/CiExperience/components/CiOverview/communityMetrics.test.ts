@@ -161,10 +161,10 @@ it('counts real tracking states, excludes invalid issues and treats zero problem
     ])
   ).toMatchObject({
     pending: 1,
-    pending_fix: 1,
-    confirmed: 1,
+    confirmed: 2,
     fixed: 1,
-    invalid: 1,
+    total: 4,
+    rate: 25,
     effective: 4,
   });
 });

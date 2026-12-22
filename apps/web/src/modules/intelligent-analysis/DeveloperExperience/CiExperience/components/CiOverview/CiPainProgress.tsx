@@ -22,6 +22,7 @@ import {
 } from './statusPresentation';
 import {
   countPainProgress,
+  progressStatus,
   TRACKING_STATES,
   type CiTopIssue,
 } from './communityMetrics';
@@ -107,7 +108,8 @@ const CiPainProgress: React.FC<{
   issues: CiTopIssue[];
   reportHref: CiReportHref;
   weekly?: boolean;
-}> = ({ issues, reportHref, weekly }) => {
+}> = ({ issues: allIssues, reportHref, weekly }) => {
+  const issues = allIssues.filter((issue) => issue.status !== 'invalid');
   const [mode, setMode] = React.useState<'overall' | 'common'>('overall');
   const commonOnly = mode === 'common';
   const commonQuery = useCiCommonIssuesQuery(
@@ -156,7 +158,7 @@ const CiPainProgress: React.FC<{
   const open = (state?: string, priority?: string) => {
     const rows = issues.filter(
       (issue) =>
-        (!state || issue.status === state) &&
+        (!state || progressStatus(issue.status) === state) &&
         (!priority || issue.pri === priority)
     );
     setDetail({

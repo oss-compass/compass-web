@@ -66,29 +66,21 @@ type CiOverviewKpi = {
   trend?: CiTrendItem;
 };
 
-export const TRACKING_STATES: TrackingStatus[] = [
-  'pending',
-  'pending_fix',
-  'confirmed',
-  'fixed',
-  'invalid',
-];
+export const TRACKING_STATES = ['pending', 'confirmed', 'fixed'] as const;
+
+export const progressStatus = (status: TrackingStatus) =>
+  status === 'pending_fix' ? 'confirmed' : status;
 
 export const countPainProgress = (issues: Pick<CiTopIssue, 'status'>[]) => {
-  const counts = {
-    pending: 0,
-    pending_fix: 0,
-    confirmed: 0,
-    fixed: 0,
-    invalid: 0,
-  };
-  issues.forEach((issue) => {
-    counts[issue.status] += 1;
+  const counts = { pending: 0, confirmed: 0, fixed: 0 };
+  issues.forEach(({ status }) => {
+    const state = progressStatus(status);
+    if (state !== 'invalid') counts[state] += 1;
   });
-  const effective = issues.length - counts.invalid;
+  const effective = counts.pending + counts.confirmed + counts.fixed;
   return {
     ...counts,
-    total: issues.length,
+    total: effective,
     effective,
     rate: effective ? (counts.fixed / effective) * 100 : 100,
   };
