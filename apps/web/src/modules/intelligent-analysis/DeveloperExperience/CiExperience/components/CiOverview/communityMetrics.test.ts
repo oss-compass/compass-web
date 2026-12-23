@@ -206,7 +206,7 @@ it('uses latest daily pain cards without legacy weekly problems and rejects mism
   );
   expect(overview.topIssues).toHaveLength(1);
   expect(overview.topIssues[0].title).toBe('后端当日问题');
-  expect(overview.kpis[1]).toMatchObject({ value: '0', unit: '%' });
+  expect(overview.progress.rate).toBe(0);
   expect(painReportsMatch(overview.repos, pain)).toBe(true);
   pain.reports[0].issues[0].status = 'fixed';
   pain.reports[0].issues[0].lastSeenDay = data.days[data.days.length - 2];
@@ -219,13 +219,12 @@ it('uses latest daily pain cards without legacy weekly problems and rejects mism
     day: pain.reports[0].issues[0].lastSeenDay,
     status: 'fixed',
   });
-  expect(repaired.kpis[1]).toMatchObject({ value: '100', unit: '%' });
+  expect(repaired.progress.rate).toBe(100);
   pain.reports[0].day = '2000-01-01';
   expect(painReportsMatch(overview.repos, pain)).toBe(false);
   expect(
-    computeCommunityOverview({ runtime: data }, { runtime: journey }, pain)
-      .kpis[1]
-  ).toMatchObject({ value: '—', unit: '' });
+    computeCommunityOverview({ runtime: data }, { runtime: journey }, pain).kpis
+  ).toEqual(overview.kpis);
   expect(
     computeCommunityOverview({ runtime: data }, { runtime: journey }).topIssues
   ).toEqual([]);
@@ -251,12 +250,12 @@ it('averages each latest report and compares the previous observation instead of
   expect(mixed.kpis[0].trend?.values.slice(-1)).toEqual([42.5]);
 });
 
-it('counts repositories with latest scores of at least 90 and includes unscored repositories in coverage', () => {
+it('counts latest scores at least 90 and below 80, excluding missing scores from both', () => {
   const { data } = makeOverviewData();
   const day = data.days[data.days.length - 1];
   const datasets: Record<CiRepoKey, CiOverviewDataset> = {};
   const journeys: Partial<Record<CiRepoKey, CiOverviewJourney>> = {};
-  [90, 100, 89.9, 0, null].forEach((score, index) => {
+  [90, 100, 89.9, 80, 79.9, 60, 0, null].forEach((score, index) => {
     const repo = `backend-repo-${index}`;
     const { journey: repoJourney } = makeOverviewData();
     repoJourney.boards[day].scores =
@@ -269,15 +268,16 @@ it('counts repositories with latest scores of at least 90 and includes unscored 
   const overview = computeCommunityOverview(datasets, journeys);
   expect(overview.kpis.map(({ label }) => label)).toEqual([
     '综合体验评分',
-    '闭环率',
     '达成 90 分以上仓数',
+    '80 分以下仓数',
     '覆盖仓库数',
   ]);
-  expect(overview.kpis[2]).toMatchObject({ value: '2', unit: '' });
-  expect(overview.kpis[3]).toMatchObject({ value: '5', unit: '' });
+  expect(overview.kpis[1]).toMatchObject({ value: '2', unit: '' });
+  expect(overview.kpis[2]).toMatchObject({ value: '3', unit: '' });
+  expect(overview.kpis[3]).toMatchObject({ value: '8', unit: '' });
 });
 
-it('shows 100 percent only for a known report with no effective pain issues', () => {
+it('keeps pain progress rates separate from score cards', () => {
   const { data, journey } = makeOverviewData();
   const pain: CiPainOverview = {
     reports: [
@@ -291,12 +291,10 @@ it('shows 100 percent only for a known report with no effective pain issues', ()
       },
     ],
   };
-  const compute = (input?: CiPainOverview) =>
-    computeCommunityOverview({ runtime: data }, { runtime: journey }, input)
-      .kpis[1];
-  expect(compute()).toMatchObject({ value: '—', unit: '' });
-  expect(compute({ reports: [] })).toMatchObject({ value: '—', unit: '' });
-  expect(compute(pain)).toMatchObject({ value: '100', unit: '%' });
+  const computeRate = () =>
+    computeCommunityOverview({ runtime: data }, { runtime: journey }, pain)
+      .progress.rate;
+  expect(computeRate()).toBe(100);
   pain.reports[0].issues = [
     {
       problemKey: 'invalid',
@@ -309,7 +307,7 @@ it('shows 100 percent only for a known report with no effective pain issues', ()
       impact: {},
     },
   ];
-  expect(compute(pain)).toMatchObject({ value: '100', unit: '%' });
+  expect(computeRate()).toBe(100);
   pain.reports[0].issues.push({
     ...pain.reports[0].issues[0],
     problemKey: 'fixed',
@@ -322,7 +320,7 @@ it('shows 100 percent only for a known report with no effective pain issues', ()
     title: '待确认',
     status: 'pending',
   });
-  expect(compute(pain)).toMatchObject({ value: '50', unit: '%' });
+  expect(computeRate()).toBe(50);
 });
 
 it('keeps totals, stages and history in the selected scoring version', () => {

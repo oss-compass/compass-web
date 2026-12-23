@@ -262,7 +262,9 @@ export const computeCommunityOverview = (
         a.pri.localeCompare(b.pri) || (b.impact.prs ?? 0) - (a.impact.prs ?? 0)
     );
   const progress = countPainProgress(topIssues);
-  const trackingReady = !!pain && painReportsMatch(repos, pain);
+  const scores = repos.flatMap((repo) =>
+    repo.scoreOverall == null ? [] : [repo.scoreOverall]
+  );
   const kpis: CiOverviewKpi[] = [
     {
       label: '综合体验评分',
@@ -271,23 +273,13 @@ export const computeCommunityOverview = (
       trend,
     },
     {
-      label: '闭环率',
-      value:
-        trackingReady && (pain?.period !== 'week' || progress.effective)
-          ? String(+progress.rate.toFixed(1))
-          : '—',
-      unit:
-        trackingReady && (pain?.period !== 'week' || progress.effective)
-          ? '%'
-          : '',
+      label: '达成 90 分以上仓数',
+      value: String(scores.filter((score) => score >= 90).length),
+      unit: '',
     },
     {
-      label: '达成 90 分以上仓数',
-      value: String(
-        repos.filter(
-          (repo) => repo.scoreOverall != null && repo.scoreOverall >= 90
-        ).length
-      ),
+      label: '80 分以下仓数',
+      value: String(scores.filter((score) => score < 80).length),
       unit: '',
     },
     { label: '覆盖仓库数', value: String(repos.length), unit: '' },
@@ -304,6 +296,6 @@ export const computeCommunityOverview = (
     latestDay,
     topIssues,
     progress,
-    scoredRepoCount: repos.filter((repo) => repo.scoreOverall != null).length,
+    scoredRepoCount: scores.length,
   };
 };

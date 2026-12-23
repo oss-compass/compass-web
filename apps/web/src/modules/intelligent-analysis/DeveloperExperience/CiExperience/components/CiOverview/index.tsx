@@ -4,7 +4,7 @@ import DeferredReportSection from '../../../components/DeferredReportSection';
 import { OverviewSectionPlaceholder } from '../../../../UserJourney/OverviewDashboard/OverviewLoadingState';
 import ExperienceScoreRuleQASection from '../../../../UserJourney/OverviewDashboard/ExperienceScoreRuleQASection';
 import { useRouter } from 'next/router';
-import { Alert, Button, Skeleton, Tooltip, Typography } from 'antd';
+import { Alert, Button, Skeleton, Typography } from 'antd';
 import type { CiRepoKey } from '../../types';
 import type {
   CiOverviewDataset,
@@ -23,10 +23,6 @@ import {
   type CiTrendItem,
 } from './communityMetrics';
 import CiScoreInsights from './CiScoreInsights';
-import {
-  REPAIR_RATE_NOTE,
-  WEEKLY_REPAIR_RATE_NOTE,
-} from './statusPresentation';
 import { CiScoreRulePanel, CiScoreRuleTrigger } from '../CiScoreRules';
 import { CI_SCORING_VERSION } from '../../scoreVersion';
 
@@ -118,17 +114,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
             {m.kpis.map((kpi) => (
               <div key={kpi.label} className="bottom-metric">
                 <div className="bm-label inline-flex flex-wrap items-center justify-center gap-1">
-                  <Tooltip
-                    title={
-                      kpi.label === '闭环率'
-                        ? weekly
-                          ? WEEKLY_REPAIR_RATE_NOTE
-                          : REPAIR_RATE_NOTE
-                        : undefined
-                    }
-                  >
-                    <span>{kpi.label}</span>
-                  </Tooltip>
+                  <span>{kpi.label}</span>
                   {kpi.label === '综合体验评分' ? (
                     <CiScoreRuleTrigger weekly={weekly} />
                   ) : null}
