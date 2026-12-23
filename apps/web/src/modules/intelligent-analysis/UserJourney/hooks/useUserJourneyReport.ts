@@ -56,36 +56,57 @@ export const useUserJourneyReport = (
   });
 };
 
-const fetchPreviewUserJourneyReport = async (
-  reviewId: string,
-  adminToken: string
-): Promise<UserJourneyProjectData> => {
-  const report = await compassApiFetch<BackendReportData>(
-    `/report-reviews/${encodeURIComponent(reviewId)}/preview-report`,
-    {
-      headers: { 'X-Admin-Token': adminToken },
+// The parent loads the protected snapshot. No credentials enter the iframe.
+export function receivePreviewReport(
+  signal?: AbortSignal
+): Promise<BackendReportData> {
+  return new Promise((resolve, reject) => {
+    if (window.parent === window || signal?.aborted) {
+      reject(new Error('请从报告审核页打开预览'));
+      return;
     }
-  );
-  return buildUserJourneyProjectData(report);
-};
+    const origin = document.referrer
+      ? new URL(document.referrer).origin
+      : window.location.origin;
+    const clear = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('message', receive);
+      signal?.removeEventListener('abort', cancel);
+    };
+    const cancel = () => {
+      clear();
+      reject(new Error('报告预览已取消或超时'));
+    };
+    const receive = (event: MessageEvent) => {
+      if (
+        event.source !== window.parent ||
+        event.origin !== origin ||
+        event.data?.type !== 'journey-review-snapshot' ||
+        !event.data.report
+      )
+        return;
+      clear();
+      resolve(event.data.report);
+    };
+    const timer = window.setTimeout(cancel, 30000);
+    window.addEventListener('message', receive);
+    signal?.addEventListener('abort', cancel);
+    window.parent.postMessage('journey-review-ready', origin);
+  });
+}
 
 export const usePreviewUserJourneyReport = (
   reviewId: string | undefined,
-  adminToken: string | undefined,
   options?: { enabled?: boolean }
 ) => {
   return useQuery({
     queryKey: ['previewUserJourneyReport', reviewId],
-    queryFn: async (): Promise<UserJourneyProjectData> => {
-      return await fetchPreviewUserJourneyReport(reviewId!, adminToken!);
-    },
-    enabled:
-      (options?.enabled ?? true) &&
-      !!reviewId &&
-      !!adminToken &&
-      adminToken.trim().length > 0,
-    staleTime: 0,
+    queryFn: async ({ signal }) =>
+      buildUserJourneyProjectData(await receivePreviewReport(signal)),
+    enabled: (options?.enabled ?? true) && !!reviewId,
+    cacheTime: 0,
     retry: false,
+    refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   });
 };

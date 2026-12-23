@@ -263,10 +263,6 @@ const useUserJourneyRouteState = (
     () => getSingleQueryValue(router.query.reviewId)?.trim() ?? '',
     [router.query.reviewId]
   );
-  const previewAdminToken = useMemo(
-    () => getSingleQueryValue(router.query.adminToken)?.trim() ?? '',
-    [router.query.adminToken]
-  );
   const requestedProjects = useMemo(
     () => resolveRequestedProjects(router.query.project, registry),
     [registry, router.query.project]
@@ -295,7 +291,6 @@ const useUserJourneyRouteState = (
   return {
     previewMode,
     previewReviewId,
-    previewAdminToken,
     requestedProjects,
     selectedSig,
     focusTaskId,
@@ -390,7 +385,6 @@ const UserJourney: React.FC<UserJourneyProps> = ({
   const registry = useRegistryData(org, { enabled: !previewMode });
   const {
     previewReviewId,
-    previewAdminToken,
     requestedProjects,
     selectedSig,
     focusTaskId,
@@ -398,8 +392,7 @@ const UserJourney: React.FC<UserJourneyProps> = ({
     autoOpenPain,
     overviewHref,
   } = useUserJourneyRouteState(router, previewMode, org, registry);
-  const previewParamsReady =
-    !previewMode || (!!previewReviewId && !!previewAdminToken);
+  const previewParamsReady = !previewMode || !!previewReviewId;
 
   const project0Key = requestedProjects[0] as
     | UserJourneyProjectFileKey
@@ -422,7 +415,6 @@ const UserJourney: React.FC<UserJourneyProps> = ({
   const { data: previewProjectData, isError: isPreviewError } =
     usePreviewUserJourneyReport(
       previewQueryEnabled ? previewReviewId : undefined,
-      previewAdminToken,
       { enabled: previewQueryEnabled }
     );
   const previewProjectViews = useMemo<UserJourneyProjectView[]>(
