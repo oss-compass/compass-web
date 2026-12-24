@@ -71,10 +71,14 @@ export const getRerunResultLabel = (
   return '复测未通过';
 };
 
-export const getMetricChangeSummary = (result: IssuePainRerunResult) =>
+export const getMetricChangeSummary = (
+  result: Pick<IssuePainRerunResult, 'metrics'>
+) =>
   (result.metrics ?? []).flatMap((metric) => {
-    const delta = metric.delta_blended;
-    if (delta === null || delta === undefined || delta === 0) return [];
+    const value = metric.delta_blended;
+    if (value == null || !Number.isFinite(value)) return [];
+    const delta = Number(value.toFixed(1));
+    if (delta === 0) return [];
     return [
       `${metric.stage_name || metric.stage_id || '指标'} ${
         delta > 0 ? '+' : ''
