@@ -10,9 +10,12 @@ jest.mock('../../overviewApi', () => ({ fetchCiRepoComparison: jest.fn() }));
 jest.mock('./CiScoreInsights', () => () => null);
 jest.mock('./CiFrequentPainSection', () => () => null);
 jest.mock('./CiPainProgress', () => () => null);
-jest.mock('./CiTrendModal', () => () => null);
 
 beforeAll(() => {
+  Object.defineProperty(window, 'ResizeObserver', {
+    configurable: true,
+    value: jest.fn(() => ({ observe: jest.fn(), disconnect: jest.fn() })),
+  });
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: jest.fn(() => ({
@@ -34,18 +37,19 @@ const renderOverview = (overview: React.ReactElement) => {
   const client = new QueryClient({
     defaultOptions: { queries: { cacheTime: 0 } },
   });
-  return render(
-    <QueryClientProvider client={client}>{overview}</QueryClientProvider>
-  );
+  return render(overview, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
 };
 
-it.each([
-  [[87], false],
-  [[null, 87], false],
-  [[87, 87], true],
-] as const)('renders the trend for %j', (scores, hasTrend) => {
-  const days = scores.map((_, index) => `2026-11-${24 + index}`);
-  renderOverview(
+const overviewWithScores = (
+  scores: readonly (number | null)[],
+  firstDay = 24
+) => {
+  const days = scores.map((_, index) => `2026-11-${firstDay + index}`);
+  return (
     <CiOverview
       data={{
         runtime: { name: 'runtime', workflow: 'ci', days, boards: {} },
@@ -71,6 +75,14 @@ it.each([
       onRetryPain={jest.fn()}
     />
   );
+};
+
+it.each([
+  [[87], false],
+  [[null, 87], false],
+  [[87, 87], true],
+] as const)('renders the trend for %j', (scores, hasTrend) => {
+  renderOverview(overviewWithScores(scores));
   expect(screen.getByText('87')).toBeVisible();
   const trend = screen.queryByRole('button', {
     name: '查看综合体验评分趋势',
@@ -80,6 +92,20 @@ it.each([
   } else {
     expect(trend).not.toBeInTheDocument();
   }
+});
+
+it('keeps an open trend in sync when the report dates change', async () => {
+  const { rerender } = renderOverview(overviewWithScores([70, 75]));
+  fireEvent.click(screen.getByRole('button', { name: '查看综合体验评分趋势' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText('最新 75分')).toBeInTheDocument();
+
+  rerender(overviewWithScores([75, 92], 25));
+  expect(dialog.getByText('最新 92分')).toBeInTheDocument();
+  fireEvent.mouseEnter(dialog.getAllByTestId('trend-hover-zone')[1]);
+  const tooltip = dialog.getByRole('tooltip');
+  expect(tooltip).toHaveTextContent('2026-11-26');
+  expect(tooltip).toHaveTextContent('92');
 });
 
 it('shows and links each repository’s latest week when the weeks differ', async () => {

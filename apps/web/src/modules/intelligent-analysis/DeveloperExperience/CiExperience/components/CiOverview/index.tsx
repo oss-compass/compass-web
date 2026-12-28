@@ -89,7 +89,8 @@ const CiOverview: React.FC<CiOverviewProps> = ({
       ),
     [data, journeys, painData, painError, weekly]
   );
-  const [trendModal, setTrendModal] = React.useState<CiTrendItem | null>(null);
+  const [trendLabel, setTrendLabel] = React.useState<string | null>(null);
+  const trendModal = m.kpis.find((kpi) => kpi.label === trendLabel)?.trend;
   const trackingReady =
     !painError && !!painData && painReportsMatch(m.repos, painData);
   const orgSeg =
@@ -142,7 +143,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                       type="button"
                       className="bm-trend-sparkline"
                       aria-label={`查看${kpi.label}趋势`}
-                      onClick={() => setTrendModal(kpi.trend ?? null)}
+                      onClick={() => setTrendLabel(kpi.label)}
                     >
                       <CloseRateSparkline
                         values={kpi.trend.values}
@@ -224,7 +225,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
               trend={trendModal}
               days={m.days}
               weekly={weekly}
-              onClose={() => setTrendModal(null)}
+              onClose={() => setTrendLabel(null)}
             />
           )}
         </>
