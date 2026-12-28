@@ -116,8 +116,11 @@ it('shows and links each repository’s latest week when the weeks differ', asyn
           runtime: {
             projectName: 'runtime',
             workflow: 'ci',
-            days: [week.week_start],
+            days: [olderWeek.week_start, week.week_start],
             boards: {
+              [olderWeek.week_start]: {
+                scores: { total: 91, scoring_version: 'ci-experience-v2' },
+              },
               [week.week_start]: {
                 scores: { total: 87, scoring_version: 'ci-experience-v2' },
               },
@@ -138,6 +141,9 @@ it('shows and links each repository’s latest week when the weeks differ', asyn
       />
     );
 
+    expect(
+      screen.getAllByRole('button', { name: /^查看.*趋势$/ })
+    ).toHaveLength(4);
     expect(screen.queryByText('按各仓库最新周报统计')).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '展开运行时' }));
     const report = screen.getByRole('link', {

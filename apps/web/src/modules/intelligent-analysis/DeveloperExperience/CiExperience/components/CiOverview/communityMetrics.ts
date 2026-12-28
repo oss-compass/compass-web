@@ -118,7 +118,8 @@ export const computeCommunityOverview = (
   data: Record<CiRepoKey, CiOverviewDataset>,
   journeys: Partial<Record<CiRepoKey, CiOverviewJourney>>,
   pain?: CiPainOverview,
-  requestedVersion?: string
+  requestedVersion?: string,
+  weekly = false
 ) => {
   const scoreVersions = new Set<string>();
   const scoreVersionOf = (repo: CiRepoKey, day: string) => {
@@ -152,6 +153,9 @@ export const computeCommunityOverview = (
 
   const repos: CiRepoSummary[] = Object.entries(data).map(([repo, dataset]) => {
     const latestDay = dataset.days[dataset.days.length - 1] || '';
+    const history = weekly
+      ? journeys[repo]?.days ?? dataset.days
+      : dataset.days;
     const latestBoard = journeys[repo]?.boards[latestDay];
     const scores = latestBoard?.scores;
     const stages = new Map(
@@ -166,7 +170,7 @@ export const computeCommunityOverview = (
       repo,
       slug: dataset.name,
       workflow: dataset.workflow,
-      days: dataset.days,
+      days: history,
       latestDay,
       scoreOverall: readScore(repo, latestDay),
       stageScores: Array.from(stages.values()).flatMap((stage) => {
@@ -182,7 +186,7 @@ export const computeCommunityOverview = (
           },
         ];
       }),
-      scoreHistory: dataset.days.map((date) => ({
+      scoreHistory: history.map((date) => ({
         date,
         score: readScore(repo, date),
       })),
@@ -218,20 +222,22 @@ export const computeCommunityOverview = (
     const previous = readScore(repo.repo, repo.days[repo.days.length - 2]);
     return current != null && previous != null ? [{ current, previous }] : [];
   });
+  const snapshots = days.map((day) => {
+    let covered = 0;
+    const scores: number[] = [];
+    for (const repo of repos) {
+      const reportDay = [...repo.days].reverse().find((date) => date <= day);
+      if (!reportDay) continue;
+      covered++;
+      const score = readScore(repo.repo, reportDay);
+      if (score != null) scores.push(score);
+    }
+    return { covered, scores };
+  });
   const trend: CiTrendItem = {
     title: '综合体验评分',
-    meaning:
-      '截至各观测日，取各仓最近完整日报中同口径的有效评分均值。变化仅比较同一口径的相邻观测日。',
-    values: days.map((day) =>
-      average(
-        repos.map((repo) => {
-          const reportDay = [...repo.days]
-            .reverse()
-            .find((date) => date <= day);
-          return reportDay ? readScore(repo.repo, reportDay) : null;
-        })
-      )
-    ),
+    meaning: '截至各观测日期，取各仓库最新报告中同口径的有效评分均值。',
+    values: snapshots.map(({ scores }) => average(scores)),
     unit: '分',
     color: '#19a796',
     last: overallScore,
@@ -265,6 +271,32 @@ export const computeCommunityOverview = (
   const scores = repos.flatMap((repo) =>
     repo.scoreOverall == null ? [] : [repo.scoreOverall]
   );
+  const countKpi = (
+    title: string,
+    matches?: (score: number) => boolean,
+    lowerBetter = false
+  ): CiOverviewKpi => {
+    const values = snapshots.map(({ covered, scores }) =>
+      matches ? scores.filter(matches).length : covered
+    );
+    const last = values[values.length - 1] ?? 0;
+    return {
+      label: title,
+      value: String(last),
+      unit: '',
+      trend: {
+        title,
+        values,
+        last,
+        unit: '仓',
+        color: trend.color,
+        meaning: matches
+          ? '截至各观测日期，按各仓库最新报告中同口径的有效评分统计达成该条件的仓库数。'
+          : '截至各观测日期，已有报告的仓库总数。',
+        delta: delta(values[values.length - 2] ?? null, last, lowerBetter),
+      },
+    };
+  };
   const kpis: CiOverviewKpi[] = [
     {
       label: '综合体验评分',
@@ -272,17 +304,9 @@ export const computeCommunityOverview = (
       unit: overallScore == null ? '' : '分',
       trend,
     },
-    {
-      label: '达成 90 分以上仓数',
-      value: String(scores.filter((score) => score >= 90).length),
-      unit: '',
-    },
-    {
-      label: '80 分以下仓数',
-      value: String(scores.filter((score) => score < 80).length),
-      unit: '',
-    },
-    { label: '覆盖仓库数', value: String(repos.length), unit: '' },
+    countKpi('达成 90 分以上仓数', (score) => score >= 90),
+    countKpi('80 分以下仓数', (score) => score < 80, true),
+    countKpi('覆盖仓库数'),
   ];
   return {
     hasData: days.length > 0,

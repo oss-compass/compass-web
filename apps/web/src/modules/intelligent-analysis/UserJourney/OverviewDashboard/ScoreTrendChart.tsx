@@ -414,6 +414,7 @@ export const ScoreTrendChart: React.FC<ScoreTrendChartProps> = ({
             width={n > 1 ? step : plotW}
             height={plotBottom - SCORE_PLOT_TOP}
             className="oj-trend-hover-zone"
+            data-testid="trend-hover-zone"
             onMouseEnter={() => handleActivate(index)}
             onMouseMove={() => handleActivate(index)}
           />
@@ -435,6 +436,7 @@ export const ScoreTrendChart: React.FC<ScoreTrendChartProps> = ({
       {activePoint && activeIndex != null ? (
         <div
           className="oj-trend-tooltip"
+          role="tooltip"
           style={{ left: tooltipPos.left, top: tooltipPos.top }}
         >
           <div className="oj-trend-tooltip-header">

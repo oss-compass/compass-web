@@ -1,3 +1,4 @@
+import { getIntegerScaleRange } from '../../../../UserJourney/OverviewDashboard/ScoreTrendChart';
 import React from 'react';
 import dynamic from 'next/dynamic';
 import DeferredReportSection from '../../../components/DeferredReportSection';
@@ -25,6 +26,17 @@ import {
 import CiScoreInsights from './CiScoreInsights';
 import { CiScoreRulePanel, CiScoreRuleTrigger } from '../CiScoreRules';
 import { CI_SCORING_VERSION } from '../../scoreVersion';
+
+const sparklineScale = (values: CiTrendItem['values']) => {
+  const scores = values.filter(
+    (value): value is number => value != null && Number.isFinite(value)
+  );
+  const { lower, upper } = getIntegerScaleRange(
+    Math.min(...scores),
+    Math.max(...scores)
+  );
+  return { minValue: lower, maxValue: upper };
+};
 
 const CiTrendModal = dynamic(() => import('./CiTrendModal'));
 const CiRepoProgressSection = dynamic(() => import('./CiRepoProgressSection'), {
@@ -72,9 +84,10 @@ const CiOverview: React.FC<CiOverviewProps> = ({
         data,
         journeys,
         painError ? undefined : painData,
-        CI_SCORING_VERSION
+        CI_SCORING_VERSION,
+        weekly
       ),
-    [data, journeys, painData, painError]
+    [data, journeys, painData, painError, weekly]
   );
   const [trendModal, setTrendModal] = React.useState<CiTrendItem | null>(null);
   const trackingReady =
@@ -124,24 +137,21 @@ const CiOverview: React.FC<CiOverviewProps> = ({
                   {kpi.unit && (
                     <span className="bm-value-suffix">{kpi.unit}</span>
                   )}
-                  {!weekly &&
-                    kpi.trend &&
-                    hasSparklineTrend(kpi.trend.values) && (
-                      <button
-                        type="button"
-                        className="bm-trend-sparkline"
-                        aria-label={`查看${kpi.label}趋势`}
-                        onClick={() => setTrendModal(kpi.trend ?? null)}
-                      >
-                        <CloseRateSparkline
-                          values={kpi.trend.values}
-                          width={52}
-                          height={26}
-                          minValue={0}
-                          maxValue={100}
-                        />
-                      </button>
-                    )}
+                  {kpi.trend && hasSparklineTrend(kpi.trend.values) && (
+                    <button
+                      type="button"
+                      className="bm-trend-sparkline"
+                      aria-label={`查看${kpi.label}趋势`}
+                      onClick={() => setTrendModal(kpi.trend ?? null)}
+                    >
+                      <CloseRateSparkline
+                        values={kpi.trend.values}
+                        width={52}
+                        height={26}
+                        {...sparklineScale(kpi.trend.values)}
+                      />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -213,6 +223,7 @@ const CiOverview: React.FC<CiOverviewProps> = ({
               open={!!trendModal}
               trend={trendModal}
               days={m.days}
+              weekly={weekly}
               onClose={() => setTrendModal(null)}
             />
           )}
