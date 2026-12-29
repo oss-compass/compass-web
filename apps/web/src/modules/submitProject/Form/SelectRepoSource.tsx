@@ -61,7 +61,7 @@ const SelectRepoSource: React.FC<
   const avatarUrl = user?.avatarUrl!;
 
   const { data } = useQuery(
-    ['getOrganizations', account],
+    ['getOrganizations', provider, account],
     () => {
       return getOrganizations(provider)({ username: account });
     },
@@ -105,7 +105,7 @@ const SelectRepoSource: React.FC<
         <SourceItem avatar_url={value?.avatar_url!} login={value?.login!} />
       </div>
       {open && (
-        <div className="min-h-12 absolute top-[50px] left-0 right-0 border-2 border-black  bg-white ">
+        <div className="absolute left-0 right-0 top-[50px] min-h-12 border-2 border-black  bg-white ">
           {options.map((item) => {
             return (
               <SourceItem
@@ -126,7 +126,7 @@ const SelectRepoSource: React.FC<
         onClick={() => {
           setOpen((pre) => !pre);
         }}
-        className={classnames('absolute top-2 right-2 cursor-pointer p-2', {
+        className={classnames('absolute right-2 top-2 cursor-pointer p-2', {
           'rotate-180': open,
         })}
       >
