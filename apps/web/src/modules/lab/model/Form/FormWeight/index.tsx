@@ -3,6 +3,7 @@ import { useSnapshot } from 'valtio';
 import classnames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import { formState, actions } from '../state';
+import { getRemainingWeight } from '../utils';
 import { FormItemLabel, MetricName, MetricThresholdRanges } from '../Misc';
 import SliderRange from './SliderRange';
 import { countDecimalPlaces } from '@common/utils/number';
@@ -24,7 +25,7 @@ const FormMetric = () => {
       <div>
         <table className="w-full table-fixed">
           <thead>
-            <tr className="border-silver border-t border-b border-l">
+            <tr className="border-silver border-b border-l border-t">
               <th className={classnames(headCell, 'w-3/12 md:w-1/4')}>
                 {t('lab:weight_threshold_settings.metrics')}
               </th>
@@ -38,6 +39,13 @@ const FormMetric = () => {
           </thead>
           <tbody>
             {snapshot.metricSet.map((item, index) => {
+              // The last item can reclaim from earlier weights; other items
+              // can only use the budget left by preceding weights.
+              const maxWeight =
+                index === snapshot.metricSet.length - 1
+                  ? 100
+                  : getRemainingWeight(index, weightValues);
+
               return (
                 <tr
                   key={item.ident}
@@ -52,12 +60,16 @@ const FormMetric = () => {
                         className="w-16 border pl-1 outline-0"
                         type="number"
                         value={item.weight}
-                        max={100}
+                        max={maxWeight}
                         onChange={(e) => {
                           const value = Number(e.target.value);
+                          if (!Number.isFinite(value)) return;
                           if (countDecimalPlaces(value) > 2) return;
                           if (value > 100 || value < 0) return;
-                          actions.adjustMetricWeightHandle(value, index);
+                          actions.adjustMetricWeightHandle(
+                            Math.min(value, maxWeight),
+                            index
+                          );
                         }}
                       />
                       <div className="flex-1 px-6 md:hidden">
