@@ -2,7 +2,7 @@ import { proxy, subscribe } from 'valtio';
 import cloneDeep from 'lodash/cloneDeep';
 import { percentRound } from '@common/utils/number';
 import { isDev } from '@common/constant';
-import { adjustmentArray } from './utils';
+import { adjustWeightedItems } from './utils';
 
 interface State {
   // model
@@ -74,11 +74,11 @@ export const actions = {
     });
   },
   adjustMetricWeightHandle: (result: number, index: number) => {
-    const weights = formState.metricSet.map((i) => i.weight);
-    const newWeights = adjustmentArray(weights, index, result);
-    newWeights.forEach((newVal, index) => {
-      formState.metricSet[index].weight = newVal;
-    });
+    formState.metricSet = adjustWeightedItems(
+      formState.metricSet,
+      index,
+      result
+    );
   },
   adjustThresholdHandle: (result: number, index: number) => {
     formState.metricSet[index].threshold = result;
